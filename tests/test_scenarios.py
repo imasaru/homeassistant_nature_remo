@@ -909,3 +909,106 @@ async def test_device_room_temperature_updates_on_poll(hass: HomeAssistant) -> N
     http.devices[0]["newest_events"]["te"]["val"] = 23.0
     await _poll(hass, entry, http)
     assert hass.states.get(climate_id).attributes.get("current_temperature") == 23.0
+
+
+
+def _bearer_posts(http: NatureHTTP, url_part: str) -> list[dict[str, str]]:
+    return [headers for url, headers in http.post_headers if url_part in str(url)]
+
+
+async def test_cloud_posts_send_authorization_bearer(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    light_id = _entity_id(hass, "light", "nature_remo_light_li1")
+    remote_id = _entity_id(hass, "remote", "nature_remo_remote_ir1")
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light_id}, blocking=True
+        )
+        await hass.services.async_call(
+            "remote",
+            "send_command",
+            {"entity_id": remote_id, "command": "on"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    for part, label in (
+        ("/aircon_settings", "climate"),
+        ("/light", "light"),
+        ("/signals/", "remote"),
+    ):
+        headers = _bearer_posts(http, part)
+        assert headers, f"expected a {label} POST"
+        assert headers[-1].get("Authorization") == "Bearer tok", label
+
+
+async def test_default_meter_sensors_use_unit_one(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    sold = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_sold_power")
+    buy = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_buy_power")
+    inst = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_current_power")
+    assert hass.states.get(sold).state == "2"
+    assert hass.states.get(buy).state == "0"
+    assert hass.states.get(inst).state == "300"
+
+
+async def test_smart_meter_scales_buy_and_sold_energy(hass: HomeAssistant) -> None:
+    """EPC 211 (coefficient), 225 (unit), and 215 (ignored) must all apply correctly."""
+    http = NatureHTTP()
+    http.appliances = [
+        appliance(
+            "sm1",
+            "EL_SMART_METER",
+            "Meter",
+            smart_meter={
+                "echonetlite_properties": [
+                    {"epc": "211", "val": "2"},
+                    {"epc": "215", "val": "8"},
+                    {"epc": "224", "val": "5000"},
+                    {"epc": "225", "val": "3"},
+                    {"epc": "227", "val": "2000"},
+                    {"epc": "231", "val": "300"},
+                ]
+            },
+        )
+    ]
+    entry = await _setup_loaded(hass, http)
+    buy = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_buy_power")
+    sold = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_sold_power")
+    inst = _entity_id(hass, "sensor", "nature_remo_sensor_sm1_current_power")
+    # 5000 * coefficient 2 * 0.001 kWh, 2000 * 2 * 0.001 kWh, instant 300 W
+    assert float(hass.states.get(buy).state) == 10.0
+    assert float(hass.states.get(sold).state) == 4.0
+    assert float(hass.states.get(inst).state) == 300.0
+
+    # Every documented unit scale is applied on the next poll (raw 2, coefficient 1).
+    unit_table = {
+        0x00: 1,
+        0x01: 0.1,
+        0x02: 0.01,
+        0x03: 0.001,
+        0x04: 0.0001,
+        0x0A: 10,
+        0x0B: 100,
+        0x0C: 1000,
+        0x0D: 10000,
+    }
+    for unit, scale in unit_table.items():
+        http.appliances[0]["smart_meter"]["echonetlite_properties"] = [
+            {"epc": "211", "val": "1"},
+            {"epc": "224", "val": "2"},
+            {"epc": "225", "val": str(unit)},
+            {"epc": "227", "val": "2"},
+            {"epc": "231", "val": "300"},
+        ]
+        await _poll(hass, entry, http)
+        assert float(hass.states.get(buy).state) == scale * 2
+        assert float(hass.states.get(sold).state) == scale * 2

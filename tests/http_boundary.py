@@ -142,6 +142,7 @@ class NatureHTTP:
         self.devices: list[dict[str, Any]] = [copy.deepcopy(DEVICE_LIVING)]
         self.appliances: list[dict[str, Any]] = copy.deepcopy(DEFAULT_APPLIANCES)
         self.posts: list[tuple[str, Any, Any]] = []
+        self.post_headers: list[tuple[str, dict[str, str]]] = []
         self.cloud_get_status: int = 200
         self.cloud_post_status: int = 200
         self.local_post_status: int = 200
@@ -207,6 +208,8 @@ class FakeSession:
 
     def post(self, url: str, **kwargs: Any) -> FakeResponse:
         self._http.posts.append((str(url), kwargs.get("data"), kwargs.get("json")))
+        headers = kwargs.get("headers") or {}
+        self._http.post_headers.append((str(url), dict(headers)))
         return self._http.dispatch(
             "POST", str(url), data=kwargs.get("data"), body=kwargs.get("json")
         )
