@@ -125,5 +125,27 @@
         "name": "人感"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "update_interval": "更新間隔（秒）",
+          "ip_{device_id}": "{device_name}：IPアドレス",
+          "ext_temp_{device_id}": "{device_name}：外部温度センサー",
+          "ext_humidity_{device_id}": "{device_name}：外部湿度センサー",
+          "local_poll_{device_id}": "{device_name}：ローカルAPIでリモコン操作を検知（/messagesをポーリング）",
+          "local_protocol_{appliance_id}": "Nature Remo {appliance_name}：ローカルIRプロトコル（none=クラウド）"
+        },
+        "data_description": {
+          "update_interval": "クラウドの更新間隔（30、60、または90秒）。",
+          "ip_{device_id}": "LAN上のこのNature RemoデバイスのローカルIPアドレス。",
+          "ext_temp_{device_id}": "エアコンの現在温度として使用する外部温度センサー。",
+          "ext_humidity_{device_id}": "エアコンの現在湿度として使用する外部湿度センサー。",
+          "local_poll_{device_id}": "Remoの/messagesエンドポイントをポーリングして、物理リモコンの押下を検知します。",
+          "local_protocol_{appliance_id}": "このエアコンへのコマンド送信に使用するローカルIRプロトコル。「none」はクラウドAPIを使用します。"
+        }
+      }
+    }
   }
 }

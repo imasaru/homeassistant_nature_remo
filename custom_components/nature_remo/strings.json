@@ -125,5 +125,27 @@
         "name": "Motion"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "update_interval": "Update Interval (seconds)",
+          "ip_{device_id}": "{device_name}: IP Address",
+          "ext_temp_{device_id}": "{device_name}: External Temperature Sensor",
+          "ext_humidity_{device_id}": "{device_name}: External Humidity Sensor",
+          "local_poll_{device_id}": "{device_name}: Detect remote presses via local API (poll /messages)",
+          "local_protocol_{appliance_id}": "Nature Remo {appliance_name}: Local IR protocol (none = cloud)"
+        },
+        "data_description": {
+          "update_interval": "How often to poll the cloud for updates (30, 60, or 90 seconds).",
+          "ip_{device_id}": "The local IP address of this Nature Remo device on your LAN.",
+          "ext_temp_{device_id}": "An external temperature sensor to use as the current temperature for the AC.",
+          "ext_humidity_{device_id}": "An external humidity sensor to use as the current humidity for the AC.",
+          "local_poll_{device_id}": "Enable local polling to detect physical remote presses via the Remo's /messages endpoint.",
+          "local_protocol_{appliance_id}": "The local IR protocol to use when sending commands to this AC. \"none\" uses the cloud API."
+        }
+      }
+    }
   }
 }

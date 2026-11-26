@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     DOMAIN,
@@ -40,32 +41,13 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
         options = self.config_entry.options
         lang = self.hass.config.language
 
-        if lang == "ja":
-            interval_label = "更新間隔（秒）"
-            ip_label_suffix = "：IPアドレス"
-            ext_temp_label_suffix = "：外部温度センサー"
-            ext_humidity_label_suffix = "：外部湿度センサー"
-            local_poll_label_suffix = "：ローカルAPIでリモコン操作を検知（/messagesをポーリング）"
-            local_protocol_label_suffix = "：ローカルIRプロトコル（none=クラウド）"
-        else:
-            interval_label = "Update Interval (seconds)"
-            ip_label_suffix = ": IP Address"
-            ext_temp_label_suffix = ": External Temperature Sensor"
-            ext_humidity_label_suffix = ": External Humidity Sensor"
-            local_poll_label_suffix = ": Detect remote presses via local API (poll /messages)"
-            local_protocol_label_suffix = ": Local IR protocol (none = cloud)"
+        # Load translations for the current language
+        translations = await async_get_translations(
+            self.hass, lang, "options", [DOMAIN]
+        )
 
-        # ラベル → optionsキー のマッピング
-        # label → options key mapping
-        special_key_map = {interval_label: "update_interval"}
-        label_key_map = {}
-
-        interval_default = options.get("update_interval", 60)
-        data_schema: dict[Any, Any] = {
-            vol.Optional(interval_label, default=interval_default): vol.In(
-                [30, 60, 90]
-            ),
-        }
+        def _t(key: str) -> str:
+            return translations.get(key, key)
 
         def _shown_name(device: Any) -> str:
             return str(device.name_by_user or device.name or "Unknown Device")
@@ -77,6 +59,21 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             for device in devices
             if any(domain == DOMAIN for domain, _ident in device.identifiers)
         )
+
+        # label → optionsキー のマッピング
+        # label → options key mapping
+        special_key_map: dict[str, str] = {
+            _t("step.init.data.update_interval"): "update_interval"
+        }
+        label_key_map: dict[str, str] = {}
+
+        interval_default = options.get("update_interval", 60)
+        data_schema: dict[Any, Any] = {
+            vol.Optional(
+                _t("step.init.data.update_interval"),
+                default=interval_default,
+            ): vol.In([30, 60, 90]),
+        }
 
         for device in devices:
             name = _shown_name(device)
@@ -105,8 +102,10 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
 
             # デバイスごとのIPアドレス設定
             # IP address setting per device (using HA internal ID as before)
-            ip_label = f"{name} {ip_label_suffix}"
             ip_key = device.id  # IPアドレスはHA内部IDのままでよい
+            ip_label = _t(f"step.init.data.ip_{nature_remo_device_id}").replace(
+                "{device_name}", name
+            )
             label_key_map[ip_label] = ip_key
             data_schema[
                 vol.Optional(
@@ -117,8 +116,10 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
 
             # デバイスごとの外部温度センサー
             # External temperature sensor per device
-            ext_temp_label = f"{name} {ext_temp_label_suffix}"
             ext_temp_key = f"external_temperature_{nature_remo_device_id}"  # [案B] Nature Remo device IDを使用
+            ext_temp_label = _t(f"step.init.data.ext_temp_{nature_remo_device_id}").replace(
+                "{device_name}", name
+            )
             label_key_map[ext_temp_label] = ext_temp_key
             data_schema[
                 vol.Optional(
@@ -135,8 +136,10 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
 
             # デバイスごとの外部湿度センサー
             # External humidity sensor per device
-            ext_humidity_label = f"{name} {ext_humidity_label_suffix}"
             ext_humidity_key = f"external_humidity_{nature_remo_device_id}"  # [案B] Nature Remo device IDを使用
+            ext_humidity_label = _t(f"step.init.data.ext_humidity_{nature_remo_device_id}").replace(
+                "{device_name}", name
+            )
             label_key_map[ext_humidity_label] = ext_humidity_key
             data_schema[
                 vol.Optional(
@@ -153,8 +156,10 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
 
             # [local-api] デバイスごとのローカル受信ポーリング（既定OFF）
             # Per Remo device: poll GET /messages to pick up physical remote presses (default off)
-            poll_label = f"{name} {local_poll_label_suffix}"
             poll_key = OPT_LOCAL_POLL.format(device_id=nature_remo_device_id)
+            poll_label = _t(f"step.init.data.local_poll_{nature_remo_device_id}").replace(
+                "{device_name}", name
+            )
             label_key_map[poll_label] = poll_key
             data_schema[
                 vol.Optional(poll_label, default=bool(options.get(poll_key, False)))
@@ -167,8 +172,10 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
         aircons = getattr(coordinator, "aircons", {}) if coordinator else {}
         for appliance_id, appliance in aircons.items():
             ac_name = appliance.get("name", appliance_id)
-            proto_label = f"Nature Remo {ac_name} {local_protocol_label_suffix}"
             proto_key = OPT_LOCAL_PROTOCOL.format(appliance_id=appliance_id)
+            proto_label = _t(f"step.init.data.local_protocol_{appliance_id}").replace(
+                "{appliance_name}", ac_name
+            )
             label_key_map[proto_label] = proto_key
             data_schema[
                 vol.Optional(
