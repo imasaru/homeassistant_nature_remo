@@ -58,6 +58,34 @@
     },
     "unsupported_mode": {
       "message": "The light does not support the mode {mode}."
+    },
+    "command_failed": {
+      "message": "The Nature Remo command did not succeed."
+    },
+    "unsupported_hvac_mode": {
+      "message": "The air conditioner does not support the mode {mode}."
+    },
+    "temperature_required": {
+      "message": "A target temperature is required."
+    },
+    "unknown_command": {
+      "message": "Unknown remote command: {command}."
+    },
+    "power_command_missing": {
+      "message": "No power {command} command is defined for {name}."
+    }
+  },
+  "issues": {
+    "rate_limit": {
+      "title": "Nature Remo cloud rate limit reached",
+      "description": "The Nature Remo cloud API has returned HTTP 429 repeatedly. Increase the update interval under Configure and wait until the limit resets. Nature allows about 30 requests per 5 minutes, and each poll makes two requests."
+    }
+  },
+  "entity": {
+    "switch": {
+      "oshirase": {
+        "name": "Oshirase"
+      }
     }
   }
 }

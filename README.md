@@ -223,6 +223,92 @@ Settings → Devices & services → Nature Remo → ⋮ → **Download diagnosti
 
 The read-only Qrio Lock entity was removed because the Nature Remo API cannot report or control the lock. Leftover lock entities are deleted automatically on the next start.
 
+
+## How data is updated
+
+The integration polls the Nature Remo **cloud** API on a timer (default 60 seconds, changeable under *Configure*). Each poll makes two requests (`GET /1/devices` and `GET /1/appliances`). Nature allows about 30 requests per 5 minutes per token, so a 60-second interval stays within that limit.
+
+If a poll fails (network error, HTTP 429, or other cloud error), climate, light, sensor and remote entities are marked **unavailable** and a warning is logged. When the cloud recovers they become available again. A climate entity that is set to local IR control stays available so you can still send commands over the LAN; those commands fall back to the cloud only if the local send itself fails.
+
+Optional local IR polling (`GET http://<remo>/messages` every 2 seconds) is separate from the cloud poll and is only used to follow physical remote presses.
+
+## Supported devices
+
+- Nature Remo, Remo mini and Remo E / E Lite, registered to a Nature account
+- Air conditioners, lights and IR appliances registered on those Remo units
+- Optional local IR control of Fujitsu General (nocria) air conditioners that use the AR-RFF2J remote, via the Remo's local API
+- Nature Remo nano does not offer the local API
+
+This integration does not control Qrio locks; that placeholder entity was removed in 0.4.0.
+
+## Supported functions
+
+- Climate: mode, target temperature, fan and swing (when the appliance reports them); current temperature and humidity from the Remo or from an external Home Assistant sensor
+- Light: on/off and mode buttons, plus the `nature_remo.send_light_mode` action
+- Remote: send named IR signals defined on the Nature Remo appliance
+- Sensors: temperature, humidity, illuminance, motion (binary + last-detected time), and smart-meter buy/sell/instant power (Remo E / E Lite)
+- Optional local LAN IR for supported Fujitsu ACs, including an お知らせ (notification beep) toggle
+
+## Examples
+
+Turn the living-room AC to 24 °C cool:
+
+```yaml
+action: climate.set_temperature
+target:
+  entity_id: climate.nature_remo_living_ac
+data:
+  hvac_mode: cool
+  temperature: 24
+```
+
+Send a named IR signal:
+
+```yaml
+action: remote.send_command
+target:
+  entity_id: remote.nature_remo_tv
+data:
+  command: "Power On"
+```
+
+Set a light to night mode:
+
+```yaml
+action: nature_remo.send_light_mode
+data:
+  entity_id: light.nature_remo_ceiling
+  mode: night
+```
+
+## Use cases
+
+- Drive an air conditioner from Home Assistant automations (presence, schedules, or a comfort controller) using the climate entity
+- Keep using a physical Fujitsu remote, with the climate entity following those presses when local `/messages` polling is enabled
+- Read room temperature, humidity, illuminance and motion from a Remo that is already on the wall, without extra sensors
+- Track household electricity from a Nature Remo E / E Lite smart meter
+- Fire a learned IR signal (TV, fan, circulator) from a dashboard button or an automation
+
+## Known limitations
+
+- The Nature Remo cloud allows about 30 requests per 5 minutes per token. A short update interval will hit HTTP 429; the integration then marks cloud entities unavailable and raises a repair issue if 429s keep happening.
+- Local IR encoding is only implemented for the Fujitsu AR-RFF2J remote. Other ACs stay on the cloud API.
+- Local IR is optimistic: the Remo does not report whether the AC received the frame. Cloud settings are ignored for 60 seconds after a local send, because the cloud never sees those commands.
+- New appliances added in the Nature app are picked up after a reload of the integration (or a Home Assistant restart).
+- Discovery of a Remo's LAN address via mDNS (`_remo._tcp`) is not enabled on this branch; enter the IP under *Configure*.
+- Illuminance is Nature's relative 0–200 scale, not lux.
+- Friendly entity names still include a "Nature Remo" prefix. Switching to Home Assistant's device-based names (`has_entity_name`) would change what is shown in the UI and is left for a deliberate update.
+
+## Troubleshooting
+
+| Symptom | What to try |
+|---|---|
+| Setup says the token was rejected | Create a new token at https://home.nature.global and use *Reconfigure*, or the re-authentication prompt, with a token for the **same** Nature account. |
+| Entities show as unavailable | Check internet access to `api.nature.global`, and that you have not hit the rate limit. Increase the update interval under *Configure* if 429 errors appear in the log. |
+| Local IR does nothing | Confirm the Remo's IP under *Configure*, that the protocol is `fujitsu_arrff2j`, and that the Remo is not a nano. A warning is logged when the integration falls back to the cloud. |
+| Climate ignores the physical remote | Enable *Detect remote presses via local API*, place the Remo where it can see the remote, and make sure only one AC on that Remo uses the same local protocol. |
+| Diagnostics needed | *Settings → Devices & services → Nature Remo → ⋮ → Download diagnostics*. Tokens, serials, MACs, location and Remo IPs are redacted. |
+
 ## Author
 
 - Author: [@nanosns](https://github.com/nanosns) (NaNaRin)

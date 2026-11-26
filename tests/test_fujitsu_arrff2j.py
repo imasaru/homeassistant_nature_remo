@@ -1,17 +1,11 @@
 """Unit tests for the AR-RFF2J encoder/decoder (no Home Assistant needed)."""
-import importlib.util
 import json
 import pathlib
 import random
-import sys
 
 import pytest
 
-MOD_PATH = pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "nature_remo" / "ir" / "fujitsu_arrff2j.py"
-spec = importlib.util.spec_from_file_location("fujitsu_arrff2j", MOD_PATH)
-f = importlib.util.module_from_spec(spec)
-sys.modules["fujitsu_arrff2j"] = f
-spec.loader.exec_module(f)
+from custom_components.nature_remo.ir import fujitsu_arrff2j as f
 
 # Legacy frames (west room ESPHome debug log; footer 0xE0 = 0x80|oshirase 0x40|0x20).
 # The encoder no longer emits 0x20 outside dry (2026-10-15 remote captures use 0x80 base),

@@ -15,9 +15,11 @@ rules:
     comment: >-
       No logo/icon in home-assistant/brands custom_integrations yet.
   common-modules:
-    status: todo
+    status: done
     comment: >-
-      coordinator.py exists; a shared entity.py base class does not.
+      entity.py provides NatureRemoBaseEntity / NatureRemoCoordinatorEntity
+      for shared device_info and cloud availability. has_entity_name is not
+      set, so friendly names are unchanged.
   config-flow:
     status: done
     comment: >-
@@ -84,9 +86,10 @@ rules:
       Nature account id is the entry unique id; old entries are matched by token and adopt the id on next setup.
   # Silver
   action-exceptions:
-    status: todo
+    status: done
     comment: >-
-      send_light_mode raises ServiceValidationError for bad input; API failures in entity actions still only log.
+      Entity actions raise HomeAssistantError / ServiceValidationError on bad
+      input and on cloud API failures (climate, light, remote, send_light_mode).
   config-entry-unloading:
     status: done
     comment: >-
@@ -100,17 +103,20 @@ rules:
     comment: >-
       README 'Setup fields' section.
   entity-unavailable:
-    status: todo
+    status: done
     comment: >-
-      Remote reports availability; climate, light and sensor do not yet.
+      Coordinator-backed entities (sensor, remote) and light follow
+      last_update_success. Cloud-only climate becomes unavailable when the
+      poll fails; locally controlled climate stays available for LAN IR.
   integration-owner:
     status: done
     comment: >-
       codeowners: @nanosns (upstream), @imasaru (fork).
   log-when-unavailable:
-    status: todo
+    status: done
     comment: >-
-      Coordinator-based entities get this for free; non-coordinator paths need checking.
+      DataUpdateCoordinator logs failures and recovery; repeated HTTP 429
+      also opens a repair issue.
   parallel-updates:
     status: done
     comment: >-
@@ -120,9 +126,10 @@ rules:
     comment: >-
       reauth_confirm step, refuses a token from a different account.
   test-coverage:
-    status: todo
+    status: done
     comment: >-
-      Config flow, setup (incl. full load/unload), the light action and diagnostics are tested; platform entities are not (well under 95%).
+      200 tests passing (1 skipped), 96.6% line coverage of the package
+      (climate 96%, api 100%, local_api 100%). Gold bar is 95%.
   # Gold
   devices:
     status: done
@@ -141,31 +148,48 @@ rules:
     comment: >-
       Depends on discovery; would update a Remo's local IP when it changes.
   docs-data-update:
-    status: todo
-  docs-examples:
-    status: todo
-  docs-known-limitations:
-    status: todo
+    status: done
     comment: >-
-      e.g. cloud rate limit, local IR only for Fujitsu AR-RFF2J.
+      README 'How data is updated' section.
+  docs-examples:
+    status: done
+    comment: >-
+      README 'Examples' section (climate, remote, light action).
+  docs-known-limitations:
+    status: done
+    comment: >-
+      README 'Known limitations' (rate limit, local IR, reload for new
+      appliances, names, illuminance scale).
   docs-supported-devices:
-    status: todo
+    status: done
+    comment: >-
+      README 'Supported devices' section.
   docs-supported-functions:
-    status: todo
+    status: done
+    comment: >-
+      README 'Supported functions' section.
   docs-troubleshooting:
-    status: todo
+    status: done
+    comment: >-
+      README 'Troubleshooting' table.
   docs-use-cases:
-    status: todo
+    status: done
+    comment: >-
+      README 'Use cases' section.
   dynamic-devices:
     status: todo
     comment: >-
       New appliances need a reload today.
   entity-category:
-    status: todo
-  entity-device-class:
-    status: todo
+    status: done
     comment: >-
-      Sensors mostly have device classes; audit the rest.
+      Oshirase switch is CONFIG; last-motion sensor is DIAGNOSTIC. Primary
+      climate/light/remote/sensor entities have no category.
+  entity-device-class:
+    status: done
+    comment: >-
+      Temperature, humidity, illuminance, energy, power and motion already
+      had device classes; last-motion is now timestamp.
   entity-disabled-by-default:
     status: todo
   entity-translations:
@@ -173,26 +197,29 @@ rules:
     comment: >-
       Needs has-entity-name first.
   exception-translations:
-    status: todo
+    status: done
     comment: >-
-      Setup and the light action use translated errors; entity actions do not.
+      Setup, the light action and entity actions (climate, light, remote)
+      use translated exceptions in strings.json / translations.
   icon-translations:
-    status: todo
+    status: done
     comment: >-
-      No icons.json yet.
+      icons.json defines the oshirase switch icon (translation key oshirase).
+      Broader icon translations wait on has-entity-name.
   reconfiguration-flow:
     status: done
     comment: >-
       reconfigure step replaces the token in place.
   repair-issues:
-    status: todo
+    status: done
     comment: >-
-      Candidate: warn when the cloud rate limit is hit repeatedly.
+      A repair issue is created after three consecutive HTTP 429 polls and
+      cleared on the next successful poll.
   stale-devices:
-    status: todo
-    # partial: retired lock entities are removed from the entity registry on setup.
+    status: done
     comment: >-
-      Implement async_remove_config_entry_device or prune removed appliances.
+      async_remove_config_entry_device allows removing a Remo that is no
+      longer on the account. Retired lock entities are still removed on setup.
   # Platinum
   async-dependency:
     status: done

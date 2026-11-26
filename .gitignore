@@ -28,3 +28,11 @@ scripts.yaml
 
 # optional
 custom_components/__pycache__/
+
+# Tests
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

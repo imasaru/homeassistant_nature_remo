@@ -7,15 +7,15 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
 
 from .coordinator import NatureRemoCoordinator
 from .const import DOMAIN
+from .entity import NatureRemoCoordinatorEntity
 
 PARALLEL_UPDATES = 0  # read-only, data comes from the coordinator
 
@@ -139,7 +139,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class NatureRemoSensor(CoordinatorEntity[NatureRemoCoordinator], SensorEntity):
+class NatureRemoSensor(NatureRemoCoordinatorEntity, SensorEntity):
     def __init__(
         self,
         coordinator: NatureRemoCoordinator,
@@ -162,19 +162,6 @@ class NatureRemoSensor(CoordinatorEntity[NatureRemoCoordinator], SensorEntity):
         self._attr_device_class = description["device_class"]
         self._attr_state_class = description["state_class"]
         self._key = key
-
-    @property
-    def device_info(self) -> DeviceInfo | None:
-        """
-        デバイス情報を返却する
-        Return device info to be shown in Home Assistant UI.
-        """
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
 
     @property
     def native_value(self) -> Any:
@@ -209,7 +196,7 @@ class NatureRemoSensor(CoordinatorEntity[NatureRemoCoordinator], SensorEntity):
         return attributes
 
 
-class NatureRemoMotionTimeSensor(CoordinatorEntity[NatureRemoCoordinator], SensorEntity):
+class NatureRemoMotionTimeSensor(NatureRemoCoordinatorEntity, SensorEntity):
     def __init__(
         self,
         coordinator: NatureRemoCoordinator,
@@ -226,37 +213,22 @@ class NatureRemoMotionTimeSensor(CoordinatorEntity[NatureRemoCoordinator], Senso
         self._device = device
         self._attr_name = f"Nature Remo {name} Last Motion"
         self._attr_unique_id = f"{device_id}_last_motion"
-        self._attr_device_class = None  # 時刻だから特に設定なし（UIで表示できる）
+        self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self._attr_native_unit_of_measurement = None
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
-    def device_info(self) -> DeviceInfo | None:
-        """
-        モーション検出時刻センサーのデバイス情報
-        Return device info for the motion time sensor.
-        """
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
-
-    @property
-    def native_value(self) -> str | None:
-        """
-        最新のモーション検出時刻をISO形式で返す
-        Return the last motion detection timestamp in ISO format.
-        """
+    def native_value(self) -> datetime | None:
+        """Return the last motion detection timestamp."""
         motion = self.coordinator.motion_sensors.get(self._device_id)
         last = motion.get("last_motion") if motion else None
         if isinstance(last, datetime):
-            return last.isoformat()
+            return last
         return None
 
 
 class NatureRemoMotionBinarySensor(
-    CoordinatorEntity[NatureRemoCoordinator], BinarySensorEntity
+    NatureRemoCoordinatorEntity, BinarySensorEntity
 ):
     def __init__(
         self,
@@ -275,19 +247,6 @@ class NatureRemoMotionBinarySensor(
         self._attr_name = f"Nature Remo {name} Motion"
         self._attr_unique_id = f"{device_id}_motion"
         self._attr_device_class = BinarySensorDeviceClass.MOTION
-
-    @property
-    def device_info(self) -> DeviceInfo | None:
-        """
-        モーション検出センサーのデバイス情報
-        Return device info for the motion sensor.
-        """
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
 
     @property
     def is_on(self) -> bool:

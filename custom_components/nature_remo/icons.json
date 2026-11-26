@@ -1,0 +1,9 @@
+{
+  "entity": {
+    "switch": {
+      "oshirase": {
+        "default": "mdi:bell-ring-outline"
+      }
+    }
+  }
+}

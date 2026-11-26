@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -157,3 +158,31 @@ def _async_remove_orphaned_lock_entities(
 async def async_unload_entry(hass: HomeAssistant, entry: NatureRemoConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    entry: NatureRemoConfigEntry,
+    device_entry: DeviceEntry,
+) -> bool:
+    """Allow removing a device that is no longer on this Nature account."""
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None:
+        return True
+    coordinator = runtime.coordinator
+    live_ids = set(coordinator.devices)
+    live_ids.update(
+        info.get("device", {}).get("device_id", "")
+        for group in (
+            coordinator.aircons,
+            coordinator.lights,
+            coordinator.ir_remotes,
+            coordinator.smart_meters,
+        )
+        for info in group.values()
+    )
+    live_ids.discard("")
+    for domain, ident in device_entry.identifiers:
+        if domain == DOMAIN and ident in live_ids:
+            return False
+    return True

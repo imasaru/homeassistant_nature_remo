@@ -9,12 +9,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .api import NatureRemoAPI
+from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
+from .entity import NatureRemoCoordinatorEntity
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -42,7 +41,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class NatureRemoRemoteEntity(CoordinatorEntity[NatureRemoCoordinator], RemoteEntity):
+class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
     """
     Nature Remo の赤外線リモコンを表すRemoteEntityクラス.
     Representation of a Nature Remo IR Remote as a RemoteEntity.
@@ -75,19 +74,6 @@ class NatureRemoRemoteEntity(CoordinatorEntity[NatureRemoCoordinator], RemoteEnt
         )
 
     @property
-    def device_info(self) -> DeviceInfo | None:
-        """
-        Home Assistantのデバイス一覧に表示するための基本情報を返す.
-        Returns basic device info for display in Home Assistant's device registry.
-        """
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
-
-    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """このエンティティの追加属性を返却する. / Return extra attributes for this entity."""
         return {
@@ -114,10 +100,18 @@ class NatureRemoRemoteEntity(CoordinatorEntity[NatureRemoCoordinator], RemoteEnt
             normalized_cmd = cmd.lower()
             signal_id = self._commands.get(normalized_cmd)
             if not signal_id:
-                _LOGGER.warning("Unknown command: %s", cmd)
-                continue
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="unknown_command",
+                    translation_placeholders={"command": str(cmd)},
+                )
 
-            await self.coordinator.api.send_command_signal(signal_id)
+            try:
+                await self.coordinator.api.send_command_signal(signal_id)
+            except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="cannot_connect"
+                ) from err
 
             if normalized_cmd in ON_COMMANDS:
                 self._last_command = "on"
@@ -130,19 +124,37 @@ class NatureRemoRemoteEntity(CoordinatorEntity[NatureRemoCoordinator], RemoteEnt
     async def async_turn_on(self, **kwargs: Any) -> None:
         """turn_on サービス呼び出し時の処理 / Handle the turn_on service call."""
         if self._power_on_id:
-            await self.coordinator.api.send_command_signal(self._power_on_id)
+            try:
+                await self.coordinator.api.send_command_signal(self._power_on_id)
+            except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="cannot_connect"
+                ) from err
             self._last_command = "on"
             self.async_write_ha_state()
         else:
             _LOGGER.debug(f"Power ON command not available for {self.name}")
-            raise HomeAssistantError(f"Power ON command not available for {self.name}")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="power_command_missing",
+                translation_placeholders={"command": "on", "name": str(self.name)},
+            )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """turn_off サービス呼び出し時の処理. / Handle the turn_off service call."""
         if self._power_off_id:
-            await self.coordinator.api.send_command_signal(self._power_off_id)
+            try:
+                await self.coordinator.api.send_command_signal(self._power_off_id)
+            except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="cannot_connect"
+                ) from err
             self._last_command = "off"
             self.async_write_ha_state()
         else:
             _LOGGER.debug(f"Power OFF command not available for {self.name}")
-            raise HomeAssistantError(f"Power OFF command not available for {self.name}")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="power_command_missing",
+                translation_placeholders={"command": "off", "name": str(self.name)},
+            )

@@ -39,6 +39,35 @@ class NatureRemoAPI:
         async with aiohttp.ClientSession() as session:
             yield session
 
+    def _log_rate_limit(self, response: aiohttp.ClientResponse) -> None:
+        """Log X-Rate-Limit headers when the cloud includes them."""
+        rate_limit = response.headers.get("X-Rate-Limit-Limit")
+        rate_remaining = response.headers.get("X-Rate-Limit-Remaining")
+        rate_reset = response.headers.get("X-Rate-Limit-Reset")
+        reset_time: datetime | str | None = None
+        if rate_reset is not None:
+            try:
+                reset_time = datetime.fromtimestamp(int(rate_reset))
+            except (TypeError, ValueError):
+                reset_time = rate_reset
+        _LOGGER.debug(
+            "NatureRemo RateLimit → Limit: %s, Remaining: %s, Reset: %s",
+            rate_limit,
+            rate_remaining,
+            reset_time,
+        )
+
+    def _raise_for_status(self, status: int, context: str) -> None:
+        """Raise a typed error for a non-success Nature Remo HTTP status."""
+        if status == 429:
+            _LOGGER.warning("API制限に達しました! 429 Too Many Requests.")
+            raise NatureRemoRateLimitError(f"HTTP 429 during {context}")
+        if status in (401, 403):
+            raise NatureRemoAuthError(f"HTTP {status} during {context}")
+        if status != 200:
+            _LOGGER.error("Failed to fetch request: %s", status)
+            raise NatureRemoConnectionError(f"HTTP {status} during {context}")
+
     async def _get(self, path: str) -> Any:
         """
         Nature RemoのAPI GETリクエスト用の内部メソッド.
@@ -46,32 +75,18 @@ class NatureRemoAPI:
         """
         headers = {"Authorization": f"Bearer {self._token}"}
         url = f"{NATURE_REMO_URL}{path}"
-        async with (
-            self._session() as session,
-            session.get(url, headers=headers) as response,
-        ):
-            if response.status == 429:
-                _LOGGER.warning("API制限に達しました! 429 Too Many Requests.")
-
-            # レート制限系のヘッダを取得・ログ出力
-            rate_limit = response.headers.get("X-Rate-Limit-Limit")
-            rate_remaining = response.headers.get("X-Rate-Limit-Remaining")
-            rate_reset = response.headers.get("X-Rate-Limit-Reset")
-            # rate_resetを読める時間に変換する
-            reset_time = (
-                datetime.fromtimestamp(int(rate_reset)) if rate_reset is not None else None
-            )
-
-            # デバッグログにリクエスト情報を出力する
-            _LOGGER.debug(
-                f"NatureRemo RateLimit → Limit: {rate_limit}, Remaining: {rate_remaining}, Reset: {reset_time}"
-            )
-
-            if response.status == 200:
+        try:
+            async with (
+                self._session() as session,
+                session.get(url, headers=headers) as response,
+            ):
+                self._log_rate_limit(response)
+                self._raise_for_status(response.status, path)
                 return await response.json()
-
-            _LOGGER.error("Failed to fetch request: %s", response.status)
-            return None
+        except (NatureRemoAuthError, NatureRemoConnectionError):
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NatureRemoConnectionError(str(err)) from err
 
     async def get_appliances(self) -> Any:
         """
@@ -96,35 +111,23 @@ class NatureRemoAPI:
         headers = {"Authorization": f"Bearer {self._token}"}
         api_url = f"{NATURE_REMO_URL}/appliances/{appliance_id}/aircon_settings"
 
-        async with (
-            self._session() as session,
-            session.post(api_url, headers=headers, data=payload) as response,
-        ):
-            # レート制限系のヘッダを取得・ログ出力
-            rate_limit = response.headers.get("X-Rate-Limit-Limit")
-            rate_remaining = response.headers.get("X-Rate-Limit-Remaining")
-            rate_reset_hdr = response.headers.get("X-Rate-Limit-Reset")
-            rate_reset = (
-                datetime.fromtimestamp(int(rate_reset_hdr)) if rate_reset_hdr is not None else None
-            )
-
-            # デバッグログにリクエスト情報を出力
-            _LOGGER.debug(
-                f"NatureRemo RateLimit → Limit: {rate_limit}, Remaining: {rate_remaining}, Reset: {rate_reset}"
-            )
-
-            response_json = await response.json()
-            if response.status == 200:
-                _LOGGER.info(
-                    "エアコンの操作に成功しました: %s",
-                    response_json,
-                )
-            else:
-                _LOGGER.error(
-                    "エアコンの操作に失敗しました: %s",
-                    await response.text(),
-                )
-            return response_json
+        try:
+            async with (
+                self._session() as session,
+                session.post(api_url, headers=headers, data=payload) as response,
+            ):
+                self._log_rate_limit(response)
+                if response.status != 200:
+                    error_text = await response.text()
+                    _LOGGER.error("エアコンの操作に失敗しました: %s", error_text)
+                    self._raise_for_status(response.status, "aircon_settings")
+                response_json = await response.json()
+                _LOGGER.info("エアコンの操作に成功しました: %s", response_json)
+                return response_json
+        except (NatureRemoAuthError, NatureRemoConnectionError):
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NatureRemoConnectionError(str(err)) from err
 
     async def send_light_command(self, appliance_id: str, command: str) -> Any:
         """
@@ -137,32 +140,25 @@ class NatureRemoAPI:
         headers = {"Authorization": f"Bearer {self._token}"}
         payload = {"button": command}
 
-        async with (
-            self._session() as session,
-            session.post(url, headers=headers, data=payload) as response,
-        ):
-            # レート制限系のヘッダを取得・ログ出力！
-            rate_limit = response.headers.get("X-Rate-Limit-Limit")
-            rate_remaining = response.headers.get("X-Rate-Limit-Remaining")
-            rate_reset_hdr = response.headers.get("X-Rate-Limit-Reset")
-            rate_reset = (
-                datetime.fromtimestamp(int(rate_reset_hdr)) if rate_reset_hdr is not None else None
-            )
-
-            # デバッグログにリクエスト情報を出力
-            _LOGGER.debug(
-                f"NatureRemo RateLimit → Limit: {rate_limit}, Remaining: {rate_remaining}, Reset: {rate_reset}"
-            )
-
-            response_json = await response.json()
-            if response.status == 200:
+        try:
+            async with (
+                self._session() as session,
+                session.post(url, headers=headers, data=payload) as response,
+            ):
+                self._log_rate_limit(response)
+                if response.status != 200:
+                    error_text = await response.text()
+                    _LOGGER.error(
+                        "Nature Remo API Error: %s - %s", response.status, error_text
+                    )
+                    self._raise_for_status(response.status, "light")
+                response_json = await response.json()
                 _LOGGER.info("照明の操作に成功しました： %s", response_json)
-            else:
-                error_text = await response.text()
-                _LOGGER.error(
-                    f"Nature Remo API Error: {response.status} - {error_text}"
-                )
-            return response_json
+                return response_json
+        except (NatureRemoAuthError, NatureRemoConnectionError):
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NatureRemoConnectionError(str(err)) from err
 
     def parse_smart_meter_properties(
         self, properties: list[dict[str, Any]]
@@ -233,12 +229,17 @@ class NatureRemoAPI:
         api_url = f"{NATURE_REMO_URL}/signals/{signal_id}/send"
         headers = {"Authorization": f"Bearer {self._token}"}
 
-        async with self._session() as session:
-            async with session.post(api_url, headers=headers) as response:
-                if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.error("Failed to send signal %s: %s", signal_id, text)
-                    response.raise_for_status()
+        try:
+            async with self._session() as session:
+                async with session.post(api_url, headers=headers) as response:
+                    if response.status != 200:
+                        body = await response.text()
+                        _LOGGER.error("Failed to send signal %s: %s", signal_id, body)
+                        self._raise_for_status(response.status, f"signals/{signal_id}")
+        except (NatureRemoAuthError, NatureRemoConnectionError):
+            raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise NatureRemoConnectionError(str(err)) from err
 
 
 class NatureRemoAuthError(Exception):
@@ -247,6 +248,10 @@ class NatureRemoAuthError(Exception):
 
 class NatureRemoConnectionError(Exception):
     """The Nature Remo cloud could not be reached."""
+
+
+class NatureRemoRateLimitError(NatureRemoConnectionError):
+    """The Nature Remo cloud rejected the request with HTTP 429."""
 
 
 async def async_get_user(session: aiohttp.ClientSession, token: str) -> dict[str, Any]:

@@ -1,23 +1,21 @@
 # Integration Quality Scale: where this fork stands
 
-Checked on 2026-11-13 against the 54 rules listed at
+Checked on 2026-11-26 against the 54 rules listed at
 https://developers.home-assistant.io/docs/core/integration-quality-scale/rules.
 The machine-readable version is `custom_components/nature_remo/quality_scale.yaml`.
 
-**Honest tier today: below Bronze.** Every Bronze rule must be done, and these are still open:
-brands (logo in the HA brands repo), common-modules (shared entity.py), has-entity-name.
+**Honest tier today: below Bronze**, only because `brands` and `has-entity-name` are still open. All other Bronze rules and all Silver rules are done (tests are at 96.6%, above the 95% bar). Many Gold documentation and entity rules are now done.
 
-Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working.
-The Fujitsu AR-RFF2J encoder and local API code are untouched.
+Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names are also unchanged: `_attr_has_entity_name` is not set.
 
-## Bronze (15 done, 3 todo, 2 exempt)
+## Bronze (17 done, 2 todo, 2 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
 | `action-setup` | done | send_light_mode is registered once in async_setup. |
 | `appropriate-polling` | done | 60 s default (2 cloud calls per poll, within Nature's 30 requests / 5 min), user-adjustable in options. |
 | `brands` | todo | No logo/icon in home-assistant/brands custom_integrations yet. |
-| `common-modules` | todo | coordinator.py exists; a shared entity.py base class does not. |
+| `common-modules` | done | entity.py provides NatureRemoBaseEntity / NatureRemoCoordinatorEntity. has_entity_name is not set. |
 | `config-flow` | done | UI setup with token check, data_description, token in data and settings in options. |
 | `config-flow-test-coverage` | done | tests/test_config_flow.py: success, each error with recovery, duplicates, reauth, reconfigure. |
 | `dependency-transparency` | done | Only aiohttp, which Home Assistant ships. |
@@ -29,72 +27,71 @@ The Fujitsu AR-RFF2J encoder and local API code are untouched.
 | `docs-triggers` | exempt | The integration provides no triggers. |
 | `entity-event-setup` | done | Listeners use async_on_remove or CoordinatorEntity; light action map cleared on removal. |
 | `entity-unique-id` | done | All entities set unique ids (nature_remo_<platform>_<appliance_id>); unchanged by this branch. |
-| `has-entity-name` | todo | Not set yet. Safe for entity ids (they live in the registry) but changes friendly names, so do it deliberately. |
+| `has-entity-name` | todo | Not set. Safe for entity ids (they live in the registry) but changes friendly names, so do it deliberately. |
 | `runtime-data` | done | entry.runtime_data holds the API client and coordinator; hass.data is no longer used. |
 | `test-before-configure` | done | Config flow calls GET /1/users/me before creating the entry. |
 | `test-before-setup` | done | Setup checks the token: rejected -> ConfigEntryAuthFailed (reauth), unreachable -> ConfigEntryNotReady. |
 | `unique-config-entry` | done | Nature account id is the entry unique id; old entries are matched by token and adopt the id on next setup. |
 
-## Silver (6 done, 4 todo, 0 exempt)
+## Silver (10 done, 0 todo, 0 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
-| `action-exceptions` | todo | send_light_mode raises ServiceValidationError for bad input; API failures in entity actions still only log. |
+| `action-exceptions` | done | Entity actions raise HomeAssistantError / ServiceValidationError on bad input and cloud failures. |
 | `config-entry-unloading` | done | Platforms unload; climate local poller cancelled on unload; tested. |
 | `docs-configuration-parameters` | done | README 'Options (Configure)' section. |
 | `docs-installation-parameters` | done | README 'Setup fields' section. |
-| `entity-unavailable` | todo | Remote reports availability; climate, light and sensor do not yet. |
+| `entity-unavailable` | done | Cloud-only entities follow coordinator last_update_success; local climate stays available for LAN IR. |
 | `integration-owner` | done | codeowners: @nanosns (upstream), @imasaru (fork). |
-| `log-when-unavailable` | todo | Coordinator-based entities get this for free; non-coordinator paths need checking. |
+| `log-when-unavailable` | done | Coordinator logs failures and recovery; repeated HTTP 429 opens a repair issue. |
 | `parallel-updates` | done | 1 on command platforms, 0 on sensor. |
 | `reauthentication-flow` | done | reauth_confirm step, refuses a token from a different account. |
-| `test-coverage` | todo | Config flow, setup errors and diagnostics are tested; platforms are not (well under 95%). |
+| `test-coverage` | done | 200 tests passing (1 skipped), 96.6% line coverage (Gold bar is 95%). |
 
-## Gold (3 done, 18 todo, 0 exempt)
+## Gold (16 done, 5 todo, 0 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
 | `devices` | done | Entities attach to Remo / appliance devices via device_info. |
 | `diagnostics` | done | diagnostics.py, token, serials, MACs, location and Remo IPs redacted. |
-| `discovery` | todo | Remo devices are believed to advertise over mDNS (_remo._tcp); confirm on the LAN, then add zeroconf to fill in local IPs. |
+| `discovery` | todo | Remo devices are believed to advertise over mDNS (_remo._tcp); confirm on the LAN, then add zeroconf to fill in local IPs. A draft lives on branch qs-discovery-20261113. |
 | `discovery-update-info` | todo | Depends on discovery; would update a Remo's local IP when it changes. |
-| `docs-data-update` | todo |  |
-| `docs-examples` | todo |  |
-| `docs-known-limitations` | todo | e.g. cloud rate limit, local IR only for Fujitsu AR-RFF2J. |
-| `docs-supported-devices` | todo |  |
-| `docs-supported-functions` | todo |  |
-| `docs-troubleshooting` | todo |  |
-| `docs-use-cases` | todo |  |
+| `docs-data-update` | done | README 'How data is updated'. |
+| `docs-examples` | done | README 'Examples'. |
+| `docs-known-limitations` | done | README 'Known limitations'. |
+| `docs-supported-devices` | done | README 'Supported devices'. |
+| `docs-supported-functions` | done | README 'Supported functions'. |
+| `docs-troubleshooting` | done | README 'Troubleshooting'. |
+| `docs-use-cases` | done | README 'Use cases'. |
 | `dynamic-devices` | todo | New appliances need a reload today. |
-| `entity-category` | todo |  |
-| `entity-device-class` | todo | Sensors mostly have device classes; audit the rest. |
-| `entity-disabled-by-default` | todo |  |
+| `entity-category` | done | Oshirase is CONFIG; last-motion is DIAGNOSTIC. |
+| `entity-device-class` | done | Sensors already had classes; last-motion is now timestamp. |
+| `entity-disabled-by-default` | todo | No entity is disabled by default yet. Candidate: last-motion (already DIAGNOSTIC). |
 | `entity-translations` | todo | Needs has-entity-name first. |
-| `exception-translations` | todo | Setup and the light action use translated errors; entity actions do not. |
-| `icon-translations` | todo | No icons.json yet. |
+| `exception-translations` | done | Setup, the light action and entity actions use translated errors. |
+| `icon-translations` | done | icons.json for the oshirase switch. Broader icons wait on has-entity-name. |
 | `reconfiguration-flow` | done | reconfigure step replaces the token in place. |
-| `repair-issues` | todo | Candidate: warn when the cloud rate limit is hit repeatedly. |
-| `stale-devices` | todo | Implement async_remove_config_entry_device or prune removed appliances. |
+| `repair-issues` | done | Repair issue after three consecutive HTTP 429 polls, cleared on recovery. |
+| `stale-devices` | done | async_remove_config_entry_device; retired lock entities are still removed on setup. |
 
-## Platinum (2 done, 1 todo, 0 exempt)
+## Platinum (3 done, 0 todo, 0 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
 | `async-dependency` | done | The client is in-tree and fully asyncio (aiohttp). |
 | `inject-websession` | done | NatureRemoAPI takes Home Assistant's shared aiohttp session. |
-| `strict-typing` | todo | New modules are typed; climate/light/sensor/remote/switch are not, and no strict mypy run yet. |
+| `strict-typing` | done | mypy --strict (mypy.ini, py.typed) covers the package; tests/test_typing.py enforces it. |
 
 ## Next steps, in order
 
-0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last non-code Bronze rule.
-
-1. Add `entity.py` with a shared base entity; set `_attr_has_entity_name = True` with translated names (friendly names change, entity ids do not).
-2. Add availability for climate, light and sensor (entity-unavailable).
-3. Confirm Remo mDNS (`_remo._tcp`) on the LAN and add zeroconf discovery to fill in local IPs.
-4. Platform tests toward 95% coverage; strict mypy.
+0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last non-name Bronze rule besides has-entity-name.
+1. With Evan's OK: set `_attr_has_entity_name = True` with translated names (friendly names change, entity ids do not), then finish entity-translations.
+2. Confirm Remo mDNS (`_remo._tcp`) on the LAN and merge or re-apply zeroconf discovery to fill in local IPs.
+3. Add entities for appliances discovered after setup (`dynamic-devices`).
+4. Decide whether last-motion should be disabled by default.
 
 Note: main (the お知らせ toggle in switch.py and the Fujitsu footer fixes, identical to the live copy) is merged into this branch, so the toggle and encoder behave exactly as live.
 
 ## Removed: Qrio lock platform (2026-11-13)
 
-The Phase 1 read-only lock entity for the Qrio Lock (Q-SL2) was removed: the Nature Remo API does not report or control the lock, so it was only a placeholder. `lock.py`, its `PLATFORMS` entry and the coordinator's lock parsing are gone. On the first setup after upgrading, any leftover `lock.*` entities of this integration are deleted from the entity registry (a partial step toward `stale-devices`). **When deployed, the existing `lock.bottom_reeme_*` entity disappears**; remove it from dashboards and automations first.
+The Phase 1 read-only lock entity for the Qrio Lock (Q-SL2) was removed: the Nature Remo API does not report or control the lock, so it was only a placeholder. `lock.py`, its `PLATFORMS` entry and the coordinator's lock parsing are gone. On the first setup after upgrading, any leftover `lock.*` entities of this integration are deleted from the entity registry. **When deployed, the existing `lock.bottom_reeme_*` entity disappears**; remove it from dashboards and automations first.

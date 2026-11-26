@@ -14,11 +14,12 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
 
 from .const import DOMAIN, LOCAL_PROTOCOL_FUJITSU_ARRFF2J, LOCAL_PROTOCOL_NONE, OPT_LOCAL_PROTOCOL
+from .entity import NatureRemoBaseEntity
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0  # local toggle, no device I/O
@@ -39,25 +40,27 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class OshiraseSwitch(SwitchEntity, RestoreEntity):
+class OshiraseSwitch(NatureRemoBaseEntity, SwitchEntity, RestoreEntity):
     _attr_icon = "mdi:bell-ring-outline"
     _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "oshirase"
 
     def __init__(self, store: dict[str, bool], appliance: dict[str, Any]) -> None:
         self._store = store
         self._appliance_id = appliance["appliance_id"]
         self._attr_unique_id = f"nature_remo_oshirase_{self._appliance_id}"
         # -> switch.<appliance>_oshirase, e.g. switch.living_room_fujitsu_oshirase
+        # Keep the existing friendly name; has_entity_name is not set.
         self._attr_name = f"{appliance['name']} Oshirase"
         self._store.setdefault(self._appliance_id, False)
         device = appliance.get("device") or {}
+        self._device = {
+            "device_id": device.get("device_id"),
+            "name": device.get("name"),
+            "firmware_version": device.get("firmware_version", ""),
+        }
         self._device_id = device.get("device_id")
-
-    @property
-    def device_info(self) -> DeviceInfo | None:
-        if not self._device_id:
-            return None
-        return {"identifiers": {(DOMAIN, self._device_id)}}  # same device as the climate
 
     @property
     def is_on(self) -> bool:

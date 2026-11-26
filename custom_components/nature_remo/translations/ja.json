@@ -58,6 +58,34 @@
     },
     "unsupported_mode": {
       "message": "このライトはモード {mode} に対応していません。"
+    },
+    "command_failed": {
+      "message": "Nature Remo の操作に失敗しました。"
+    },
+    "unsupported_hvac_mode": {
+      "message": "このエアコンはモード {mode} に対応していません。"
+    },
+    "temperature_required": {
+      "message": "目標温度を指定してください。"
+    },
+    "unknown_command": {
+      "message": "不明なリモコン操作です: {command}"
+    },
+    "power_command_missing": {
+      "message": "{name} には電源{command}のシグナルがありません。"
+    }
+  },
+  "issues": {
+    "rate_limit": {
+      "title": "Nature Remo クラウドのレート制限に達しました",
+      "description": "Nature Remo クラウド API が HTTP 429 を繰り返し返しています。「設定」で更新間隔を長くし、制限が解除されるまで待ってください。Nature は 5 分あたり約 30 リクエストまでで、1 回のポーリングで 2 リクエスト使います。"
+    }
+  },
+  "entity": {
+    "switch": {
+      "oshirase": {
+        "name": "お知らせ"
+      }
     }
   }
 }

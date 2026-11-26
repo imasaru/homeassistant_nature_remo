@@ -11,10 +11,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
-from .api import NatureRemoAPI
+from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .coordinator import NatureRemoCoordinator
 from .const import DOMAIN
+from .entity import NatureRemoBaseEntity
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -62,7 +62,7 @@ async def async_setup_entry(
     async_add_entities(entities, True)
 
 
-class NatureRemoLight(LightEntity):
+class NatureRemoLight(NatureRemoBaseEntity, LightEntity):
     """
     Nature Remo のライトデバイスを表すエンティティ.
     Representation of a Nature Remo light device.
@@ -90,13 +90,9 @@ class NatureRemoLight(LightEntity):
         self._api = api
 
     @property
-    def device_info(self) -> DeviceInfo | None:
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
+    def available(self) -> bool:
+        """The light is unavailable when the Nature Remo cloud poll has failed."""
+        return bool(self._coordinator.last_update_success)
 
     @property
     def supported_color_modes(self) -> set[ColorMode] | set[str] | None:
@@ -175,10 +171,19 @@ class NatureRemoLight(LightEntity):
 
         # サポートされていないlight_modeの場合はエラー
         if mode not in self._supported_effects:
-            raise HomeAssistantError(f"Effect '{mode}' is not supported by this light")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_mode",
+                translation_placeholders={"mode": str(mode)},
+            )
 
         # NatureRemo APIへリクエスト送信
-        response = await self._api.send_light_command(self._appliance_id, mode)
+        try:
+            response = await self._api.send_light_command(self._appliance_id, mode)
+        except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            ) from err
         _LOGGER.debug(f"[{self._attr_name}]send_light_command response: {response}")
 
         # 状態を更新
@@ -189,7 +194,12 @@ class NatureRemoLight(LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """ライトをOFFにする. / Turn off the light."""
-        await self._api.send_light_command(self._appliance_id, "off")
+        try:
+            await self._api.send_light_command(self._appliance_id, "off")
+        except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            ) from err
         # 状態を更新
         self._is_on = False
         self._last_mode = "off"

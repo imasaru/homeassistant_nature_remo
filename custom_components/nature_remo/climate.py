@@ -9,6 +9,7 @@ from homeassistant.components.climate.const import ClimateEntityFeature, HVACMod
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
@@ -20,10 +21,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceRegistry
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.entity import DeviceInfo  # type: ignore[attr-defined]
 from datetime import timedelta
-from .api import NatureRemoAPI
+from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .coordinator import NatureRemoCoordinator
+from .entity import NatureRemoBaseEntity
 from .const import (
     DOMAIN,
     LOCAL_POLL_INTERVAL,
@@ -243,7 +244,7 @@ class LocalMessagePoller:
             self._busy = False
 
 
-class NatureRemoClimate(ClimateEntity, RestoreEntity):
+class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     """
     Nature Remoでエアコンを操作するエンティティ.
     Entity to control an air conditioner via Nature Remo.
@@ -296,15 +297,6 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
 
         except Exception as e:
             _LOGGER.error(f"Error initializing NatureRemoClimate: {e}")
-
-    @property
-    def device_info(self) -> DeviceInfo | None:
-        return {
-            "identifiers": {(DOMAIN, self._device["device_id"])},
-            "name": self._device["name"],
-            "manufacturer": "Nature",
-            "model": self._device.get("firmware_version", "Nature Remo"),
-        }
 
     @property
     def supported_features(self) -> ClimateEntityFeature:
@@ -726,12 +718,30 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
         self.update_status()
         self.async_write_ha_state()
 
+
+    async def _async_cloud_climate_command(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a cloud AC command, raising a translated error on failure."""
+        try:
+            response = await self._api.send_command_climate(payload, self._appliance_id)
+        except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            ) from err
+        if not isinstance(response, dict):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed"
+            )
+        return response
+
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """エアコンのモードを変更. / Change the operation mode of the air conditioner."""
         _LOGGER.info("Setting HVAC mode: %s", hvac_mode)
         if hvac_mode not in self.hvac_modes:
-            _LOGGER.warning("Unsupported HVAC mode: %s", hvac_mode)
-            return
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_hvac_mode",
+                translation_placeholders={"mode": str(hvac_mode)},
+            )
 
         if self.is_local:
             await self._async_local_set(hvac_mode=hvac_mode)
@@ -740,17 +750,17 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
         payload: dict[str, Any]
         if hvac_mode == HVACMode.OFF:
             payload = {"button": "power-off"}
-            self._button = "power-off"
         else:
             operation_mode = MODE_MAP.get(hvac_mode)
             if operation_mode is None:
-                _LOGGER.warning("Unsupported HVAC mode: %s", hvac_mode)
-                return
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="unsupported_hvac_mode",
+                    translation_placeholders={"mode": str(hvac_mode)},
+                )
             payload = {"operation_mode": operation_mode}
-            self._button = ""
-            self._hvac_mode = hvac_mode
 
-        response = await self._api.send_command_climate(payload, self._appliance_id) or {}
+        response = await self._async_cloud_climate_command(payload)
         _LOGGER.info("Set HVACMode: %s", response)
         self._hvac_mode = self.get_remo_mode_to_hvac_mode(response.get("mode", ""))
         if self._hvac_mode is HVACMode.FAN_ONLY:
@@ -773,13 +783,17 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
             )
             return
         if temperature is None:
-            _LOGGER.warning("温度が指定されていません！")
-            return
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="temperature_required"
+            )
 
         operation_mode = _remo_mode(self._hvac_mode)
         if operation_mode is None:
-            _LOGGER.error("Invalid HVAC mode: %s", self._hvac_mode)
-            return
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_hvac_mode",
+                translation_placeholders={"mode": str(self._hvac_mode)},
+            )
 
         _LOGGER.debug("Setting temperature to: %s", temperature)
 
@@ -789,7 +803,7 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
             "temperature": set_temperature,
         }
 
-        await self._api.send_command_climate(payload, self._appliance_id)
+        await self._async_cloud_climate_command(payload)
         self._target_temperature = temperature
         self._button = ""
         self.async_write_ha_state()
@@ -807,15 +821,18 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
             return
         operation_mode = _remo_mode(self._hvac_mode)
         if operation_mode is None:
-            _LOGGER.error("Invalid HVAC mode: %s", self._hvac_mode)
-            return
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_hvac_mode",
+                translation_placeholders={"mode": str(self._hvac_mode)},
+            )
 
         payload = {
             "operation_mode": operation_mode,
             "air_volume": fan_mode,
         }
 
-        await self._api.send_command_climate(payload, self._appliance_id)
+        await self._async_cloud_climate_command(payload)
         self._fan_mode = fan_mode
         self._button = ""
         self.async_write_ha_state()
@@ -827,15 +844,18 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
             return
         operation_mode = _remo_mode(self._hvac_mode)
         if operation_mode is None:
-            _LOGGER.error("Invalid HVAC mode: %s", self._hvac_mode)
-            return
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_hvac_mode",
+                translation_placeholders={"mode": str(self._hvac_mode)},
+            )
 
         payload = {
             "operation_mode": operation_mode,
             "air_direction": swing_mode,
         }
 
-        await self._api.send_command_climate(payload, self._appliance_id)
+        await self._async_cloud_climate_command(payload)
         self._swing_mode = swing_mode
         self._button = ""
         self.async_write_ha_state()
@@ -843,6 +863,17 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
     @property
     def is_local(self) -> bool:
         return self.local_api is not None and self.local_protocol != LOCAL_PROTOCOL_NONE
+
+    @property
+    def available(self) -> bool:
+        """Cloud-only climate is unavailable when the cloud poll fails.
+
+        A locally controlled AC stays available so IR commands can still be
+        sent (falling back to the cloud only when it recovers).
+        """
+        if self.is_local:
+            return True
+        return bool(self._coordinator.last_update_success)
 
     @property
     def oshirase(self) -> bool:
@@ -1072,7 +1103,7 @@ class NatureRemoClimate(ClimateEntity, RestoreEntity):
                 local_api.host,
                 err,
             )
-            await self._api.send_command_climate(cloud_payload, self._appliance_id)
+            await self._async_cloud_climate_command(cloud_payload)
             self._last_command_path = "cloud"
 
         # optimistic state
