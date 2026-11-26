@@ -60,13 +60,14 @@ a service result, a repair issue, or a registry entity_id.
 | Discover a new Remo | Zeroconf `_remo._tcp` on the LAN, no entry yet | HA starts a zeroconf flow; user confirms with a token | A config entry is created | happy | `test_discovery_new_device_confirm_creates_entry` |
 | Discover an already-configured Remo | Entry exists, Remo already in the device registry | The same Remo is seen at a new IP | The stored IP is updated in place (no second entry) | state | `test_discovery_updates_existing_host` / `test_discovery_updates_live_local_client` |
 | Abort duplicate account | An entry for this Nature account already exists | Zeroconf confirm is completed with the same token | Flow aborts as already configured | negative | `test_discovery.py` |
+| Last-motion off by default | Fresh setup, no pre-existing last-motion row | The integration is set up | Last-motion (`dev1_last_motion`) is in the registry, disabled by the integration, and has no HA state; temperature (`nature_remo_sensor_dev1_te`) and binary motion (`dev1_motion`) stay enabled with state | state / registry | `test_last_motion_disabled_by_default_fresh_setup` |
+| Existing last-motion stays enabled | Registry already has `sensor.bottom_reeme_living_last_motion` keyed by `dev1_last_motion` | The integration is set up after last-motion became disabled-by-default | That entity_id and unique_id are unchanged; the row stays enabled with a state | regression | `test_existing_last_motion_row_stays_enabled_with_state`, `test_existing_entity_ids_and_unique_ids_are_unchanged` |
 
 ## Gaps (not automated yet)
 
 - **Reconfigure with a token from a different Nature account** is rejected (covered by config-flow unit tests, not this matrix).
 - **LAN mDNS confirmation**: `avahi-browse -r -t _remo._tcp` on the Home Assistant LAN found no Remo on 2026-11-13 or 2026-11-26 (likely another subnet). Discovery code is still tested with a fake zeroconf advertisement.
 - **Illuminance scale / missing motion `created_at` / unknown smart-meter EPC**: coordinator unit tests, not user-visible oracles in this file.
-- **entity-disabled-by-default for last-motion**: not implemented; needs Evan's OK. No scenario until then.
 
 A fresh 30-survivor sample (seed 20261126) after the rerun is in `docs/mutmut-survivor-sample-20261126-rerun.md`: 3 real (10%), 18 equivalent, 9 out of contract. Extrapolated remaining real gaps among the 552: ~55.
 

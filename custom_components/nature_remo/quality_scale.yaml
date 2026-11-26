@@ -198,10 +198,12 @@ rules:
       Temperature, humidity, illuminance, energy, power and motion already
       had device classes; last-motion is now timestamp.
   entity-disabled-by-default:
-    status: todo
+    status: done
     comment: >-
-      No entity is disabled by default. last-motion is the only clearly noisy
-      diagnostic; disabling it still needs a product decision.
+      last-motion (NatureRemoMotionTimeSensor, unique_id {device_id}_last_motion)
+      is disabled by default (_attr_entity_registry_enabled_default = False);
+      it is the only noisy diagnostic. All other entities stay enabled, and
+      existing registry rows keep their entity_id and enabled state.
   entity-translations:
     status: done
     comment: >-

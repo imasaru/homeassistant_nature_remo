@@ -4,7 +4,7 @@ Checked on 2026-11-26 against the 54 rules listed at
 https://developers.home-assistant.io/docs/core/integration-quality-scale/rules.
 The machine-readable version is `custom_components/nature_remo/quality_scale.yaml`.
 
-**Honest tier today: below Bronze**, only because `brands` is still open. All other Bronze rules and all Silver rules are done (coverage target remains the Gold 95% bar). Gold still has `entity-disabled-by-default` open (last-motion needs a product decision).
+**Honest tier today: below Bronze**, only because `brands` is still open. All other Bronze rules and all Silver rules are done (coverage target remains the Gold 95% bar). All Gold rules are done: last-motion (the noisy diagnostic timestamp) is disabled by default; other entities stay enabled.
 
 Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names follow has-entity-name: `{device} {entity}`, with a leading device-name prefix stripped from appliance nicknames (Living + Living AC → `Living AC`, not `Living Living AC`).
 
@@ -48,7 +48,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 | `reauthentication-flow` | done | reauth_confirm step, refuses a token from a different account. |
 | `test-coverage` | done | Scenario tests in tests/SCENARIOS.md plus unit tests; Gold bar is 95%. |
 
-## Gold (20 done, 1 todo, 0 exempt)
+## Gold (21 done, 0 todo, 0 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
@@ -66,7 +66,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 | `dynamic-devices` | done | Coordinator listeners add entities for appliances that appear after setup; unique ids are not regenerated. |
 | `entity-category` | done | Oshirase is CONFIG; last-motion is DIAGNOSTIC. |
 | `entity-device-class` | done | Sensors already had classes; last-motion is now timestamp. |
-| `entity-disabled-by-default` | todo | No entity is disabled by default. last-motion is the only clearly noisy diagnostic; still needs a product decision. |
+| `entity-disabled-by-default` | done | last-motion (the noisy diagnostic timestamp) is disabled by default; other entities stay enabled. Existing last-motion registry rows keep their entity_id and stay enabled. |
 | `entity-translations` | done | Sensors and motion use translation_key; en/ja strings are in strings.json and translations/. |
 | `exception-translations` | done | Setup, the light action and entity actions use translated errors. |
 | `icon-translations` | done | icons.json for the oshirase switch. |
@@ -85,8 +85,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 ## Next steps, in order
 
 0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last Bronze rule (`brands`).
-1. Decide whether last-motion should be disabled by default (`entity-disabled-by-default`).
-2. A Remo was still not visible via `_remo._tcp` on the Home Assistant LAN (2026-11-13 and 2026-11-26); confirm on the subnet that actually has the Remo when convenient. Discovery code is already on this branch.
+1. A Remo was still not visible via `_remo._tcp` on the Home Assistant LAN (2026-11-13 and 2026-11-26); confirm on the subnet that actually has the Remo when convenient. Discovery code is already on this branch.
 
 Note: main (the お知らせ toggle in switch.py and the Fujitsu footer fixes, identical to the live copy) is merged into this branch, so the toggle and encoder behave exactly as live.
 

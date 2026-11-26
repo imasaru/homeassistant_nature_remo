@@ -85,3 +85,7 @@ async def test_existing_entity_ids_and_unique_ids_are_unchanged(
             if ent.unique_id == unique_id and ent.entity_id != entity_id
         ]
         assert siblings == [], f"{entity_id} was duplicated as {siblings}"
+        if unique_id == "dev1_last_motion":
+            # Pre-created last-motion stays enabled; only a fresh row is disabled.
+            assert row.disabled is False
+            assert row.disabled_by is None

@@ -1424,3 +1424,68 @@ async def test_local_swing_still_and_swing_encode_off_and_vertical(
         assert decoded.swing not in (None, "auto"), (
             f"swing {swing_mode!r} must not encode to auto/None"
         )
+
+
+
+async def test_last_motion_disabled_by_default_fresh_setup(
+    hass: HomeAssistant,
+) -> None:
+    """Fresh last-motion is registry-disabled with no state; siblings stay on."""
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+
+    registry = er.async_get(hass)
+    last_motion_id = _entity_id(hass, "sensor", "dev1_last_motion")
+    last_motion = registry.async_get(last_motion_id)
+    assert last_motion is not None, "last-motion must be registered even when disabled"
+    assert last_motion.unique_id == "dev1_last_motion"
+    assert last_motion.disabled is True
+    assert last_motion.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(last_motion_id) is None
+
+    temp_id = _entity_id(hass, "sensor", "nature_remo_sensor_dev1_te")
+    temp = registry.async_get(temp_id)
+    assert temp is not None and temp.disabled is False
+    assert temp.disabled_by is None
+    temp_state = hass.states.get(temp_id)
+    assert temp_state is not None
+    assert temp_state.state == "22.5"
+
+    motion_id = _entity_id(hass, "sensor", "dev1_motion")
+    motion = registry.async_get(motion_id)
+    assert motion is not None and motion.disabled is False
+    assert motion.disabled_by is None
+    assert hass.states.get(motion_id) is not None
+
+
+async def test_existing_last_motion_row_stays_enabled_with_state(
+    hass: HomeAssistant,
+) -> None:
+    """A pre-registered bottom_reeme last-motion row stays enabled with state."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="user-123", data={CONF_API_KEY: "tok"}
+    )
+    entry.add_to_hass(hass)
+
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "dev1_last_motion",
+        suggested_object_id="bottom_reeme_living_last_motion",
+        config_entry=entry,
+    )
+
+    with install_session(NatureHTTP()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    row = registry.async_get("sensor.bottom_reeme_living_last_motion")
+    assert row is not None
+    assert row.unique_id == "dev1_last_motion"
+    assert row.disabled is False
+    assert row.disabled_by is None
+    assert registry.async_get_entity_id("sensor", DOMAIN, "dev1_last_motion") == (
+        "sensor.bottom_reeme_living_last_motion"
+    )
+    assert hass.states.get("sensor.bottom_reeme_living_last_motion") is not None
