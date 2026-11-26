@@ -139,7 +139,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NatureRemoConfigEntry) -
     and an unreachable cloud makes Home Assistant retry later.
     """
 
-    async def _async_reload_on_options_change() -> None:
+    async def _async_reload_on_options_change(hass: HomeAssistant, entry: NatureRemoConfigEntry) -> None:
         """Reload the config entry when options change."""
         await hass.config_entries.async_reload(entry.entry_id)
 
