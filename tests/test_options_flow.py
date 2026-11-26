@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 import voluptuous as vol
 from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -21,7 +22,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.nature_remo.const import DOMAIN
 
-from .http_boundary import NatureHTTP
+from .http_boundary import NatureHTTP, install_session
 from .test_scenarios import _setup_loaded
 
 EN = {
@@ -184,6 +185,46 @@ async def test_interval_only_accepts_the_offered_choices(hass: HomeAssistant) ->
     assert validator(30) == 30 and validator(60) == 60 and validator(90) == 90
     with pytest.raises(vol.Invalid):
         validator(45)
+
+
+async def test_saving_options_while_the_cloud_is_down_keeps_local_ir_protocols(
+    hass: HomeAssistant,
+) -> None:
+    """With the cloud down the AC list is unknown; saving must not wipe local IR."""
+    await async_setup_component(hass, "persistent_notification", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="user-123", data={CONF_API_KEY: "tok"}
+    )
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "dev1")},
+        name="Living",
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            device.id: "198.51.100.50",
+            "local_protocol_ac1": "fujitsu_arrff2j",
+        },
+    )
+    http = NatureHTTP()
+    http.cloud_down = True
+    with install_session(http):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert EN["proto"] not in _fields(result)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {EN["interval"]: 30, EN["ip"]: "198.51.100.51"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["local_protocol_ac1"] == "fujitsu_arrff2j"
+    assert entry.options[device.id] == "198.51.100.51"
+    assert entry.options["update_interval"] == 30
 
 
 async def test_clearing_an_external_sensor_removes_it(hass: HomeAssistant) -> None:

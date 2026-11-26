@@ -169,7 +169,12 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             )
 
         if user_input is not None:
-            result = {}
+            # Keep stored options this form does not show, e.g. local IR
+            # protocols while the cloud is down and the AC list is unknown.
+            managed = set(special_key_map.values()) | set(label_key_map.values())
+            result = {
+                key: value for key, value in options.items() if key not in managed
+            }
 
             for label, value in user_input.items():
                 if label in special_key_map:
