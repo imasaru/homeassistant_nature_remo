@@ -54,6 +54,31 @@ type NatureRemoConfigEntry = ConfigEntry[NatureRemoRuntimeData]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+def _async_migrate_motion_entity_domain(
+    hass: HomeAssistant, entry: NatureRemoConfigEntry
+) -> None:
+    """Migrate motion entities from sensor → binary_sensor domain.
+
+    The motion binary sensor was always implemented as BinarySensorEntity, but
+    the entity registry may have registered it as "sensor" for existing users
+    who set up the integration before the migration date.  We rename those
+    registry entries so the domain changes but the entity_id and unique_id
+    stay the same.
+    """
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            reg_entry.domain == "sensor"
+            and reg_entry.platform == DOMAIN
+            and "motion" in reg_entry.unique_id
+        ):
+            _LOGGER.info(
+                "Migrating motion entity %s from sensor to binary_sensor",
+                reg_entry.entity_id,
+            )
+            registry.async_update_entity(reg_entry.entity_id, new_domain="binary_sensor")
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the integration actions once, not per config entry."""
 
@@ -119,6 +144,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: NatureRemoConfigEntry) -
         await hass.config_entries.async_reload(entry.entry_id)
 
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_options_change))
+
+    # Migration: motion entities were previously registered as "sensor" domain.
+    # Re-register them as "binary_sensor" while keeping the same entity_id and
+    # unique_id so the user's automations and dashboards are not broken.
+    _async_migrate_motion_entity_domain(hass, entry)
     token: str = entry.data[CONF_API_KEY]
     try:
         user = await async_get_user(async_get_clientsession(hass), token)

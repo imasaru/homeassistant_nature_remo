@@ -150,7 +150,10 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="power_command_missing",
-                translation_placeholders={"command": "on", "name": str(self.name)},
+                translation_placeholders={
+                    "command": "on",
+                    "name": self._remote_info["name"],
+                },
             )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -169,5 +172,8 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="power_command_missing",
-                translation_placeholders={"command": "off", "name": str(self.name)},
+                translation_placeholders={
+                    "command": "off",
+                    "name": self._remote_info["name"],
+                },
             )

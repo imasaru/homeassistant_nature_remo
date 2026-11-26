@@ -234,7 +234,7 @@ async def test_remote_without_a_power_button_explains_which_is_missing(
     err = await _expect_error(hass, http, "remote", service, {"entity_id": remote_id})
 
     assert err.translation_key == "power_command_missing"
-    assert err.translation_placeholders == {"command": missing, "name": "Fan"}
+    assert err.translation_placeholders == {"command": missing, "name": "Living Fan"}
     assert len(http.posts) == before
 
 

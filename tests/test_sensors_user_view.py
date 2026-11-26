@@ -100,7 +100,7 @@ async def test_motion_turns_off_five_minutes_after_the_last_movement(
     last = (NOW - timedelta(minutes=4)).isoformat().replace("+00:00", "Z")
     http.devices[0]["newest_events"]["mo"] = {"created_at": last}
     entry = await _setup_loaded(hass, http)
-    motion_id = _entity_id(hass, "sensor", "dev1_motion")
+    motion_id = _entity_id(hass, "binary_sensor", "dev1_motion")
 
     state = hass.states.get(motion_id)
     assert state.state == "on"
