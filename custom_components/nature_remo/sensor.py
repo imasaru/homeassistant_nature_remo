@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -14,7 +14,6 @@ from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-def
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import NatureRemoCoordinator
-from .const import DOMAIN
 from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities
 
 PARALLEL_UPDATES = 0  # read-only, data comes from the coordinator
@@ -268,6 +267,6 @@ class NatureRemoMotionBinarySensor(
         motion = self.coordinator.motion_sensors.get(self._device_id)
         last = motion.get("last_motion") if motion else None
         if isinstance(last, datetime):
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             return (now - last) < timedelta(minutes=5)
         return False

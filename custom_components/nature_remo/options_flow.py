@@ -4,16 +4,15 @@ import logging
 from collections import Counter
 from typing import Any
 
+import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 
-import voluptuous as vol
-
 from .const import (
     DOMAIN,
-    LOCAL_PROTOCOLS,
     LOCAL_PROTOCOL_NONE,
+    LOCAL_PROTOCOLS,
     OPT_LOCAL_POLL,
     OPT_LOCAL_PROTOCOL,
 )

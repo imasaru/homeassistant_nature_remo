@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from datetime import timedelta, datetime
 import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 from aiohttp import ClientError
-
-from homeassistant.core import HomeAssistant
 from homeassistant.components.light import LightEntity
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -19,7 +18,6 @@ from .api import (
     NatureRemoRateLimitError,
 )
 from .const import DOMAIN
-
 
 _LOGGER = logging.getLogger(__name__)
 

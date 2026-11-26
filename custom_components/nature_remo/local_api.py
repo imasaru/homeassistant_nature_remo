@@ -7,7 +7,6 @@ Every request needs the header ``X-Requested-With`` (any value).
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
@@ -49,7 +48,7 @@ class NatureRemoLocalAPI:
                 if resp.status // 100 != 2:
                     text = await resp.text()
                     raise NatureRemoLocalError(f"HTTP {resp.status}: {text[:200]}")
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             raise NatureRemoLocalError(f"{type(err).__name__}: {err}") from err
 
     async def get_last_signal(self) -> dict[str, Any] | None:
@@ -64,5 +63,5 @@ class NatureRemoLocalAPI:
                     raise NatureRemoLocalError(f"HTTP {resp.status}")
                 data = await resp.json(content_type=None)
                 return data if isinstance(data, dict) else None
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+        except (TimeoutError, aiohttp.ClientError, ValueError) as err:
             raise NatureRemoLocalError(f"{type(err).__name__}: {err}") from err

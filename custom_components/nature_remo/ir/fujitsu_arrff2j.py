@@ -19,9 +19,8 @@ Short "util" frames (5 bytes): OFF = 00 08 08 40 BF, high power toggle = 00 08 0
 """
 from __future__ import annotations
 
-from typing import Any
-
 from dataclasses import dataclass, field
+from typing import Any
 
 PROTOCOL = "fujitsu_arrff2j"
 

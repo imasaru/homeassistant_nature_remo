@@ -226,7 +226,7 @@ class NatureRemoConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = "invalid_auth"
         except NatureRemoConnectionError:
             errors["base"] = "cannot_connect"
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Unexpected error while checking the Nature Remo token")
             errors["base"] = "unknown"
         else:

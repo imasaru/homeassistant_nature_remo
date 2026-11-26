@@ -11,7 +11,6 @@ from homeassistant.components.climate import ClimateEntityFeature, HVACMode
 from homeassistant.const import ATTR_TEMPERATURE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.nature_remo.api import NatureRemoConnectionError
 from custom_components.nature_remo.climate import (
@@ -31,7 +30,10 @@ from custom_components.nature_remo.const import (
 )
 from custom_components.nature_remo.coordinator import NatureRemoCoordinator
 from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
-from custom_components.nature_remo.local_api import NatureRemoLocalAPI, NatureRemoLocalError
+from custom_components.nature_remo.local_api import (
+    NatureRemoLocalAPI,
+    NatureRemoLocalError,
+)
 
 from .test_coordinator import APPLIANCES, DEVICE_LIVING, _mock_api
 

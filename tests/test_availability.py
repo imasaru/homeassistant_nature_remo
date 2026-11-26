@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.nature_remo import async_remove_config_entry_device
 from custom_components.nature_remo.api import (
@@ -28,15 +25,15 @@ from custom_components.nature_remo.coordinator import NatureRemoCoordinator
 from custom_components.nature_remo.light import NatureRemoLight
 from custom_components.nature_remo.remote import NatureRemoRemoteEntity
 from custom_components.nature_remo.sensor import (
+    SENSOR_TYPES,
     NatureRemoMotionBinarySensor,
     NatureRemoMotionTimeSensor,
     NatureRemoSensor,
-    SENSOR_TYPES,
 )
 from custom_components.nature_remo.switch import OshiraseSwitch
 
-from .test_coordinator import APPLIANCES, DEVICE_LIVING, _mock_api
-from .test_errors import SETUP_GET_USER, USER, _setup_entry
+from .test_coordinator import APPLIANCES, DEVICE_LIVING
+from .test_errors import _setup_entry
 
 
 def _state_by_unique_id(hass: HomeAssistant, domain: str, unique_id: str):
@@ -209,7 +206,7 @@ async def test_remote_send_success() -> None:
 def test_motion_timestamp_device_class() -> None:
     coord = MagicMock()
     coord.last_update_success = True
-    when = datetime(2026, 11, 12, 15, 0, tzinfo=timezone.utc)
+    when = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
     coord.motion_sensors = {"dev1": {"last_motion": when}}
     entity = NatureRemoMotionTimeSensor(
         coord, "dev1", "Living", {"device_id": "dev1", "name": "Living", "firmware_version": "x"}
@@ -226,7 +223,7 @@ def test_motion_timestamp_device_class() -> None:
     coord.motion_sensors = {"dev1": {"last_motion": when}}
     # 2026-11-12 is in the past relative to "now", so is_on is False
     assert binary.is_on is False
-    coord.motion_sensors = {"dev1": {"last_motion": datetime.now(timezone.utc)}}
+    coord.motion_sensors = {"dev1": {"last_motion": datetime.now(UTC)}}
     assert binary.is_on is True
     sensor = NatureRemoSensor(
         coord,

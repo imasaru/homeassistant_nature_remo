@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 import time
+from datetime import timedelta
+from typing import Any
+
 import voluptuous as vol
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import ClimateEntityFeature, HVACMode
@@ -11,19 +13,18 @@ from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceRegistry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
     EventStateChangedData,
     async_track_state_change_event,
     async_track_time_interval,
 )
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import DeviceRegistry
 from homeassistant.helpers.restore_state import RestoreEntity
-from datetime import timedelta
+
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
-from .coordinator import NatureRemoCoordinator
 from .const import (
     DOMAIN,
     LOCAL_POLL_INTERVAL,
@@ -32,9 +33,14 @@ from .const import (
     OPT_LOCAL_POLL,
     OPT_LOCAL_PROTOCOL,
 )
-from .local_api import NatureRemoLocalAPI, NatureRemoLocalError
-from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities, entity_name_without_device_prefix
+from .coordinator import NatureRemoCoordinator
+from .entity import (
+    NatureRemoBaseEntity,
+    async_setup_dynamic_entities,
+    entity_name_without_device_prefix,
+)
 from .ir import fujitsu_arrff2j as fujitsu
+from .local_api import NatureRemoLocalAPI, NatureRemoLocalError
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -1133,7 +1139,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         self._has_local_state = True
         self.async_write_ha_state()
 
-    def apply_remote_ir_state(self, state: "fujitsu.FujitsuState") -> None:
+    def apply_remote_ir_state(self, state: fujitsu.FujitsuState) -> None:
         """Apply a frame decoded from GET /messages (physical remote press)."""
         if state.special:  # e.g. high-power toggle: no state change we can model
             self._last_remote_ir = state.special

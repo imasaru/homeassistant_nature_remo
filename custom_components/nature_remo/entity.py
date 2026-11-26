@@ -21,7 +21,6 @@ from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
 
 
-
 def entity_name_without_device_prefix(
     device_name: str | None, entity_name: str | None
 ) -> str | None:

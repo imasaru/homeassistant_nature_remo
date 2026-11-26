@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import aiohttp
 import pytest
@@ -90,7 +90,7 @@ async def test_temporary_session_closed(monkeypatch: pytest.MonkeyPatch) -> None
             created.append(self)
             self.closed = False
 
-        async def __aenter__(self) -> "_Temp":
+        async def __aenter__(self) -> _Temp:
             return self
 
         async def __aexit__(self, *args: object) -> None:

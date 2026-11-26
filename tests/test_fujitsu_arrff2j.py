@@ -61,7 +61,7 @@ def test_signal_timings():
 @pytest.mark.parametrize("fan", ["auto", "low", "med_low", "medium", "high"])
 @pytest.mark.parametrize("swing", ["off", "vertical", "horizontal", "both"])
 def test_round_trip(mode, fan, swing):
-    for half in range(0, 29):
+    for half in range(29):
         temp = 16.0 + half / 2
         if mode == "cool" and temp < 18.0:
             continue

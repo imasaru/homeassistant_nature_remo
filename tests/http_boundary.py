@@ -193,7 +193,7 @@ class NatureHTTP:
             return dict(self.rate_limit_headers)
         return {}
 
-    def session(self) -> "FakeSession":
+    def session(self) -> FakeSession:
         return FakeSession(self)
 
 

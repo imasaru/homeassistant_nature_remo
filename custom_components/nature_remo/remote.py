@@ -13,7 +13,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
-from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities, entity_name_without_device_prefix
+from .entity import (
+    NatureRemoCoordinatorEntity,
+    async_setup_dynamic_entities,
+    entity_name_without_device_prefix,
+)
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform

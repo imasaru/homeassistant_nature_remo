@@ -19,7 +19,12 @@ from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-def
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN, LOCAL_PROTOCOL_FUJITSU_ARRFF2J, LOCAL_PROTOCOL_NONE, OPT_LOCAL_PROTOCOL
+from .const import (
+    DOMAIN,
+    LOCAL_PROTOCOL_FUJITSU_ARRFF2J,
+    LOCAL_PROTOCOL_NONE,
+    OPT_LOCAL_PROTOCOL,
+)
 from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
 
 _LOGGER = logging.getLogger(__name__)
