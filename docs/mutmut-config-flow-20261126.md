@@ -84,7 +84,11 @@ Runner: `/root/nr-mm.sh <tag> <modules…>` on ai-agent (fresh `git archive` cop
 
 ### After
 
-Interim run at 8587b1e (stopped at 1085/1984 mutants): 880 killed / 205 survived of those tested (81%). The final run at d29cc75 (`/tmp/nr-mm-final`) and the climate/api/local_api run at aaddbac (`/tmp/nr-mm-core3`) were still going at the stop. Get the numbers with `python3 /root/nr-agg.py /tmp/nr-mm-<tag>/results.txt` once `run.log` ends with `DONE`. Last honest climate/api/local_api score is still 1004/1521 = 66.0% (narrower test selection).
+Interim run at 8587b1e (stopped at 1085/1984 mutants): 880 killed / 205 survived of those tested (81%).
+
+**Final run** (`/tmp/nr-mm-final`, 10 modules): 1616/2003 = 80.7% — survived: __init__ 28, config_flow 101, coordinator 85, diagnostics 11, entity 1, light 54, options_flow 40, remote 11, sensor 26, switch 30.
+
+**Core3 run** (`/tmp/nr-mm-core3`, 3 modules): 1007/1521 = 66.2% — survived: api 108, climate 397, local_api 9.
 
 ### Real bugs found and fixed (red test first)
 
