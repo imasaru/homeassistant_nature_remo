@@ -275,3 +275,33 @@ async def test_renamed_remo_uses_the_users_name(hass: HomeAssistant) -> None:
 
     assert "Den : IP Address" in _fields(result)
     assert EN["ip"] not in _fields(result)
+
+
+async def test_two_remos_with_the_same_name_each_get_their_own_fields(
+    hass: HomeAssistant,
+) -> None:
+    """Two unrenamed "Remo mini"s must not share one IP field."""
+    await async_setup_component(hass, "persistent_notification", {})
+    http = NatureHTTP()
+    http.devices = [
+        {**http.devices[0], "id": "aaaa-111111", "name": "Remo mini"},
+        {**http.devices[0], "id": "bbbb-222222", "name": "Remo mini"},
+    ]
+    http.appliances = []
+    entry = await _setup_loaded(hass, http)
+    registry = dr.async_get(hass)
+    first = registry.async_get_device(identifiers={(DOMAIN, "aaaa-111111")})
+    second = registry.async_get_device(identifiers={(DOMAIN, "bbbb-222222")})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    ip_labels = sorted(label for label in _fields(result) if label.endswith("IP Address"))
+    assert len(ip_labels) == 2
+    assert ip_labels == ["Remo mini (111111) : IP Address", "Remo mini (222222) : IP Address"]
+
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {ip_labels[0]: "198.51.100.61", ip_labels[1]: "198.51.100.62"},
+    )
+
+    assert entry.options[first.id] == "198.51.100.61"
+    assert entry.options[second.id] == "198.51.100.62"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import Any
 
 from homeassistant import config_entries
@@ -67,8 +68,19 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             ),
         }
 
+        def _shown_name(device: Any) -> str:
+            return str(device.name_by_user or device.name or "Unknown Device")
+
+        # Two Remos with the same name (e.g. two unrenamed "Remo mini") would
+        # share one label and so one field; tell them apart by id suffix.
+        name_counts = Counter(
+            _shown_name(device)
+            for device in devices
+            if any(domain == DOMAIN for domain, _ident in device.identifiers)
+        )
+
         for device in devices:
-            name = device.name_by_user or device.name or "Unknown Device"
+            name = _shown_name(device)
 
             # [案B] HAの内部device_idではなく、Nature RemoのdeviceID（identifiers）を使用する
             # Use Nature Remo device ID from identifiers instead of HA internal device ID
@@ -83,6 +95,9 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
                     f" / Nature Remo device ID not found for device '{name}'. Skipping."
                 )
                 continue
+
+            if name_counts[name] > 1:
+                name = f"{name} ({str(nature_remo_device_id)[-6:]})"
 
             _LOGGER.debug(
                 f"デバイス '{name}' のNature Remo device ID: {nature_remo_device_id}"
