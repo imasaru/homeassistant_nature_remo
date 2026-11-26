@@ -54,7 +54,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 |---|---|---|
 | `devices` | done | Entities attach to Remo / appliance devices via device_info. |
 | `diagnostics` | done | diagnostics.py, token, serials, MACs, location and Remo IPs redacted. |
-| `discovery` | done | Zeroconf `_remo._tcp.local.` in the manifest; confirm flow for a new Remo. Live LAN browse on 2026-11-26 still found no advertisement. |
+| `discovery` | done | Zeroconf `_remo._tcp.local.` in the manifest; confirm flow for a new Remo; known Remo updates the stored IP. Rechecked 2026-11-26 19:01 JST / Asia/Tokyo on 198.51.100.0/24 (HA LAN): no `_remo._tcp`. The configured Remo (Bottom Reeme) is stored at 192.0.2.10; that VLAN is not reachable for unicast or mDNS from the HA LAN, so the advertisement was not confirmed on the Remo's subnet. |
 | `discovery-update-info` | done | Discovered IPs update options and any live NatureRemoLocalAPI.host in place; reload only when a protocol is set but no live client existed. |
 | `docs-data-update` | done | README 'How data is updated'. |
 | `docs-examples` | done | README 'Examples'. |
@@ -85,7 +85,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 ## Next steps, in order
 
 0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last Bronze rule (`brands`).
-1. A Remo was still not visible via `_remo._tcp` on the Home Assistant LAN (2026-11-13 and 2026-11-26); confirm on the subnet that actually has the Remo when convenient. Discovery code is already on this branch.
+1. Rechecked `_remo._tcp` on the Home Assistant LAN (198.51.100.0/24) at 19:01 JST / Asia/Tokyo on 2026-11-26: still no advertisement (same as 2026-11-13). The Remo's stored address is 192.0.2.10; confirm on 192.0.2.0/24 when a host on that VLAN is available. Discovery code is already on this branch.
 
 Note: main (the お知らせ toggle in switch.py and the Fujitsu footer fixes, identical to the live copy) is merged into this branch, so the toggle and encoder behave exactly as live.
 

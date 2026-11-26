@@ -233,3 +233,118 @@ async def test_discovery_updates_live_local_client(hass: HomeAssistant) -> None:
     async_apply_discovered_host(hass, entry, device.id, DISCOVERY_HOST)
     assert entry.options[device.id] == DISCOVERY_HOST
     assert client.host == DISCOVERY_HOST
+
+
+
+async def test_discovery_ignores_other_integration_with_same_ip(
+    hass: HomeAssistant,
+) -> None:
+    """A different integration that happens to store this IP is not a Remo."""
+    other = MockConfigEntry(
+        domain="other",
+        unique_id="other-1",
+        data={},
+        options={"host": DISCOVERY_HOST},
+    )
+    other.add_to_hass(hass)
+
+    result = await _start_discovery(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "zeroconf_confirm"
+    assert other.options["host"] == DISCOVERY_HOST
+
+
+async def test_discovery_does_not_treat_protocol_options_as_a_known_remo(
+    hass: HomeAssistant,
+) -> None:
+    """String options like local_protocol must not count as a stored Remo IP."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="user-123",
+        data={CONF_API_KEY: "tok"},
+        options={
+            "local_protocol_abc": "fujitsu_arrff2j",
+            "update_interval": 60,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    result = await _start_discovery(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "zeroconf_confirm"
+    assert entry.options["local_protocol_abc"] == "fujitsu_arrff2j"
+
+
+async def test_discovery_updates_only_the_matching_remo_not_a_sibling(
+    hass: HomeAssistant,
+) -> None:
+    """A Remo on an entry that also has an AC keeps the sibling's stored host."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="user-123", data={CONF_API_KEY: "tok"}
+    )
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    sibling = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "nature_remo_climate_ac1")},
+        name="Living AC",
+    )
+    remo = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "remo-dev-1")},
+        serial_number=INSTANCE,
+        name="Living Remo",
+    )
+    sibling_host = "203.0.113.99"
+    hass.config_entries.async_update_entry(
+        entry, options={sibling.id: sibling_host, remo.id: OLD_HOST}
+    )
+
+    result = await _start_discovery(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.options[remo.id] == DISCOVERY_HOST
+    assert entry.options[sibling.id] == sibling_host
+
+
+async def test_discovery_updates_only_the_matching_live_client_without_reload(
+    hass: HomeAssistant,
+) -> None:
+    """Two live LAN clients: only the advertised Remo is updated, and no reload."""
+    from types import SimpleNamespace
+
+    from custom_components.nature_remo.local_api import NatureRemoLocalAPI
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="user-123", data={CONF_API_KEY: "tok"}
+    )
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    remo = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "dev1")},
+        serial_number=INSTANCE,
+        name="Living Remo",
+    )
+    other_host = "203.0.113.99"
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            remo.id: OLD_HOST,
+            "other-device": other_host,
+            # Local IR is enabled, so a failed in-place update would reload.
+            "local_protocol_dev1": "fujitsu_arrff2j",
+        },
+    )
+    client_a = NatureRemoLocalAPI(SimpleNamespace(), OLD_HOST)
+    client_b = NatureRemoLocalAPI(SimpleNamespace(), other_host)
+    entry.runtime_data = SimpleNamespace(local_apis={"dev1": client_a, "dev2": client_b})
+
+    with patch.object(hass.config_entries, "async_reload") as reload:
+        result = await _start_discovery(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.options[remo.id] == DISCOVERY_HOST
+    assert client_a.host == DISCOVERY_HOST
+    assert client_b.host == other_host
+    reload.assert_not_called()

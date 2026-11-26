@@ -146,7 +146,9 @@ rules:
     comment: >-
       Zeroconf _remo._tcp.local. is in the manifest. A new Remo opens a
       confirm flow; an already-configured Remo updates the stored IP.
-      Live LAN browse on 2026-11-26 found no advertisement (likely another subnet).
+      Rechecked 2026-11-26 19:01 JST on the HA LAN (198.51.100.0/24):
+      still no advertisement. The configured Remo is stored at
+      192.0.2.10; that VLAN was not reachable from the HA LAN.
   discovery-update-info:
     status: done
     comment: >-
