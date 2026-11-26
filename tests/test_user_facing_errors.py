@@ -321,3 +321,19 @@ async def test_remo_still_used_by_an_appliance_cannot_be_removed(
 
     assert await _remove_device_via_ui(hass, entry, bedroom.id) is False
     assert registry.async_get(bedroom.id) is not None
+
+
+async def test_light_state_without_a_button_list_still_updates(
+    hass: HomeAssistant,
+) -> None:
+    """Some cloud replies omit "buttons"; the light must still follow power."""
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    light_id = _entity_id(hass, "light", "nature_remo_light_li1")
+
+    http.appliances[1]["light"] = {"state": {"power": "on", "last_button": "on"}}
+    await _poll(hass, entry, http)
+
+    state = hass.states.get(light_id)
+    assert state.state == "on"
+    assert state.attributes["mode"] == "on"
