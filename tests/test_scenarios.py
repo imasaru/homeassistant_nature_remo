@@ -1012,3 +1012,47 @@ async def test_smart_meter_scales_buy_and_sold_energy(hass: HomeAssistant) -> No
         await _poll(hass, entry, http)
         assert float(hass.states.get(buy).state) == scale * 2
         assert float(hass.states.get(sold).state) == scale * 2
+
+
+
+async def test_local_ir_accepts_any_2xx_and_normalizes_host_slash(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.nature_remo.const import OPT_LOCAL_PROTOCOL
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    device = next(
+        dev
+        for dev in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        if (DOMAIN, "dev1") in dev.identifiers
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            device.id: "http://198.51.100.50/",
+            OPT_LOCAL_PROTOCOL.format(appliance_id="ac1"): LOCAL_PROTOCOL_FUJITSU_ARRFF2J,
+        },
+    )
+    with install_session(http):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 201
+    http.posts.clear()
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    urls = [url for url, _d, _j in http.posts if str(url).rstrip("/").endswith("/messages")]
+    assert urls, "expected a local IR POST"
+    assert urls[-1] == "http://198.51.100.50/messages"
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("last_command_path") == "local"
+    assert not any("/aircon_settings" in str(url) for url, _d, _j in http.posts)
