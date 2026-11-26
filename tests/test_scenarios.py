@@ -1323,3 +1323,104 @@ async def test_cloud_set_temperature_only_preserves_operation_mode(
     assert state is not None
     assert state.state == "heat"
     assert state.attributes.get("temperature") == 22
+
+
+async def test_physical_remote_swing_frames_map_off_and_swing(
+    hass: HomeAssistant,
+) -> None:
+    """off -> still; horizontal/vertical/both -> swing on the climate entity."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.nature_remo.const import LOCAL_POLL_INTERVAL
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http, poll=True)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+
+    def _cool_frame(swing: str, temperature: float) -> dict:
+        # Distinct temperature keeps each raw frame different from the last.
+        return fujitsu.build_signal(
+            fujitsu.FujitsuState(
+                mode=fujitsu.MODE_COOL,
+                temperature=temperature,
+                swing=swing,
+                fan="auto",
+            )
+        )
+
+    # Baseline: a still/off cool frame. Recorded, not applied (cloud stays).
+    http.local_get_body = _cool_frame("off", 24.0)
+    t0 = dt_util.utcnow()
+    with install_session(http):
+        async_fire_time_changed(
+            hass, t0 + timedelta(seconds=LOCAL_POLL_INTERVAL + 1)
+        )
+        await hass.async_block_till_done()
+    first = hass.states.get(climate_id)
+    assert first is not None
+    assert first.state == "cool"
+    assert first.attributes.get("swing_mode") == "still"
+    # last_command_path is always on the entity; baseline is not a press.
+    assert first.attributes.get("last_command_path") != "remote_ir"
+
+    # Distinct swing frames for each Fujitsu swing value.
+    frames = (
+        ("off", _cool_frame("off", 23.0), "still"),
+        ("horizontal", _cool_frame("horizontal", 22.0), "swing"),
+        ("vertical", _cool_frame("vertical", 21.0), "swing"),
+        ("both", _cool_frame("both", 20.0), "swing"),
+    )
+    with install_session(http):
+        for step, (name, frame, expected) in enumerate(frames, start=2):
+            http.local_get_body = frame
+            async_fire_time_changed(
+                hass,
+                t0 + timedelta(seconds=LOCAL_POLL_INTERVAL * step + 1),
+            )
+            await hass.async_block_till_done()
+            state = hass.states.get(climate_id)
+            assert state is not None, f"no climate state after {name} frame"
+            assert state.attributes.get("swing_mode") == expected, (
+                f"Fujitsu swing {name!r} should show as {expected!r}, "
+                f"got {state.attributes.get('swing_mode')!r}"
+            )
+            assert state.attributes.get("last_command_path") == "remote_ir"
+
+
+async def test_local_swing_still_and_swing_encode_off_and_vertical(
+    hass: HomeAssistant,
+) -> None:
+    """still -> Fujitsu off; swing -> Fujitsu vertical (moving vane), never auto/None."""
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 200
+
+    for swing_mode, expected_fujitsu in (("still", "off"), ("swing", "vertical")):
+        http.posts.clear()
+        with install_session(http):
+            await hass.services.async_call(
+                "climate",
+                "set_swing_mode",
+                {"entity_id": climate_id, "swing_mode": swing_mode},
+                blocking=True,
+            )
+            await hass.async_block_till_done()
+        state = hass.states.get(climate_id)
+        assert state is not None
+        assert state.attributes.get("swing_mode") == swing_mode
+        assert state.attributes.get("last_command_path") == "local"
+        decoded = _last_local_signal(http)
+        assert decoded.swing == expected_fujitsu, (
+            f"swing {swing_mode!r} must post Fujitsu {expected_fujitsu!r}, "
+            f"got {decoded.swing!r}"
+        )
+        assert decoded.swing not in (None, "auto"), (
+            f"swing {swing_mode!r} must not encode to auto/None"
+        )

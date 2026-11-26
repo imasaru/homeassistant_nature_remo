@@ -54,6 +54,8 @@ a service result, a repair issue, or a registry entity_id.
 | Physical remote auto fan | Local poll is on; an auto-fan cool frame arrives after a medium-fan baseline | Time advances | Climate fan mode is `auto`, not `1` | state | `test_physical_remote_auto_fan_shows_as_auto` |
 | Cloud set HVAC keeps swing | Cloud-only Living AC; current swing is `still` | User sets heat | Climate is heat and swing stays `still` (from the response `dir`) | state | `test_cloud_set_hvac_mode_keeps_swing_from_response_dir` |
 | Cloud set temperature keeps mode | Cloud-only Living AC is already heat | User sets 22 °C only | The POST carries `operation_mode=warm`; climate stays heat at 22 °C | state | `test_cloud_set_temperature_only_preserves_operation_mode` |
+| Physical remote swing mapping | Local poll is on; frames arrive for Fujitsu off, horizontal, vertical, and both after a still baseline | Time advances | Climate shows `still` for off and `swing` for horizontal, vertical, and both; `last_command_path` is `remote_ir` | state | `test_physical_remote_swing_frames_map_off_and_swing` |
+| Local swing encode | Living AC uses local IR | User sets swing `still`, then `swing` | Posted frames decode to Fujitsu `off` and `vertical` (never `auto`/`None`) | happy | `test_local_swing_still_and_swing_encode_off_and_vertical` |
 | Stale Remo removal | Living and Bedroom Remos are on the account, then Bedroom disappears from the cloud | User removes Bedroom from the device registry; tries to remove Living while it is still live | Bedroom is removed; Living is rejected and stays | state / negative | `test_stale_remo_can_be_removed_live_remo_cannot` |
 | Discover a new Remo | Zeroconf `_remo._tcp` on the LAN, no entry yet | HA starts a zeroconf flow; user confirms with a token | A config entry is created | happy | `test_discovery_new_device_confirm_creates_entry` |
 | Discover an already-configured Remo | Entry exists, Remo already in the device registry | The same Remo is seen at a new IP | The stored IP is updated in place (no second entry) | state | `test_discovery_updates_existing_host` / `test_discovery_updates_live_local_client` |
@@ -75,7 +77,7 @@ missing row that should have been here).
 ## Mutation testing notes
 
 A scoped mutmut run (venv-only, `setup.cfg`) targeted `climate.py`, `api.py`, and
-`local_api.py`. The first scoped run was 1492 mutants, 788 caught, 704 survived (~52.8%). After the climate/api/local_api contract-test pass, a full rerun was **1521 mutants, 969 caught, 552 survived, 0 timeout, 0 inconclusive (~63.7%)**.
+`local_api.py`. The first scoped run was 1492 mutants, 788 caught, 704 survived (~52.8%). After the climate/api/local_api contract-test pass, a full rerun was **1521 mutants, 969 caught, 552 survived, 0 timeout, 0 inconclusive (~63.7%)**. After the 40-sample contract tests, an honest retest of previously survived mutants is **1521 mutants, 999 caught, 522 survived, 0 timeout, 0 inconclusive (999/1521 = 65.7%)**; see `docs/mutmut-survivor-rerun-20261126-4156f1e.md`.
 
 A random sample of 60 of those 704 (seed 20261126; 41 climate / 14 api /
 5 local_api) is classified in `docs/mutmut-survivor-sample-20261126.md`:
