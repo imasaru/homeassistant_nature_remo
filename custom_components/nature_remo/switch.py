@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN, LOCAL_PROTOCOL_FUJITSU_ARRFF2J, LOCAL_PROTOCOL_NONE, OPT_LOCAL_PROTOCOL
-from .entity import NatureRemoBaseEntity
+from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0  # local toggle, no device I/O
@@ -30,14 +30,25 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data.coordinator
     store = entry.runtime_data.oshirase
-    entities = []
-    for appliance in coordinator.aircons.values():
-        proto = entry.options.get(
-            OPT_LOCAL_PROTOCOL.format(appliance_id=appliance["appliance_id"]), LOCAL_PROTOCOL_NONE
-        )
-        if proto == LOCAL_PROTOCOL_FUJITSU_ARRFF2J:
-            entities.append(OshiraseSwitch(store, appliance))
-    async_add_entities(entities)
+    known: set[str] = set()
+
+    def _add_new() -> None:
+        new = []
+        for appliance in coordinator.aircons.values():
+            aid = appliance["appliance_id"]
+            if aid in known:
+                continue
+            proto = entry.options.get(
+                OPT_LOCAL_PROTOCOL.format(appliance_id=aid), LOCAL_PROTOCOL_NONE
+            )
+            if proto != LOCAL_PROTOCOL_FUJITSU_ARRFF2J:
+                continue
+            known.add(aid)
+            new.append(OshiraseSwitch(store, appliance))
+        if new:
+            async_add_entities(new)
+
+    async_setup_dynamic_entities(entry, coordinator, _add_new)
 
 
 class OshiraseSwitch(NatureRemoBaseEntity, SwitchEntity, RestoreEntity):
@@ -50,9 +61,8 @@ class OshiraseSwitch(NatureRemoBaseEntity, SwitchEntity, RestoreEntity):
         self._store = store
         self._appliance_id = appliance["appliance_id"]
         self._attr_unique_id = f"nature_remo_oshirase_{self._appliance_id}"
-        # -> switch.<appliance>_oshirase, e.g. switch.living_room_fujitsu_oshirase
-        # Keep the existing friendly name; has_entity_name is not set.
-        self._attr_name = f"{appliance['name']} Oshirase"
+        # Friendly name comes from has_entity_name + translation_key "oshirase".
+        # Unique id is unchanged so existing entity ids stay in the registry.
         self._store.setdefault(self._appliance_id, False)
         device = appliance.get("device") or {}
         self._device = {

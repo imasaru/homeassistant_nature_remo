@@ -4,18 +4,18 @@ Checked on 2026-11-26 against the 54 rules listed at
 https://developers.home-assistant.io/docs/core/integration-quality-scale/rules.
 The machine-readable version is `custom_components/nature_remo/quality_scale.yaml`.
 
-**Honest tier today: below Bronze**, only because `brands` and `has-entity-name` are still open. All other Bronze rules and all Silver rules are done (tests are at 96.6%, above the 95% bar). Many Gold documentation and entity rules are now done.
+**Honest tier today: below Bronze**, only because `brands` is still open. All other Bronze rules and all Silver rules are done (coverage target remains the Gold 95% bar). Gold still has `entity-disabled-by-default` open (last-motion needs a product decision).
 
-Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names are also unchanged: `_attr_has_entity_name` is not set.
+Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names now follow has-entity-name: `{device} {entity}` (for example Living AC becomes `Living Living AC`).
 
-## Bronze (17 done, 2 todo, 2 exempt)
+## Bronze (18 done, 1 todo, 2 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
 | `action-setup` | done | send_light_mode is registered once in async_setup. |
 | `appropriate-polling` | done | 60 s default (2 cloud calls per poll, within Nature's 30 requests / 5 min), user-adjustable in options. |
 | `brands` | todo | No logo/icon in home-assistant/brands custom_integrations yet. |
-| `common-modules` | done | entity.py provides NatureRemoBaseEntity / NatureRemoCoordinatorEntity. has_entity_name is not set. |
+| `common-modules` | done | entity.py provides NatureRemoBaseEntity / NatureRemoCoordinatorEntity. has_entity_name is set on the base. |
 | `config-flow` | done | UI setup with token check, data_description, token in data and settings in options. |
 | `config-flow-test-coverage` | done | tests/test_config_flow.py: success, each error with recovery, duplicates, reauth, reconfigure. |
 | `dependency-transparency` | done | Only aiohttp, which Home Assistant ships. |
@@ -27,7 +27,7 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 | `docs-triggers` | exempt | The integration provides no triggers. |
 | `entity-event-setup` | done | Listeners use async_on_remove or CoordinatorEntity; light action map cleared on removal. |
 | `entity-unique-id` | done | All entities set unique ids (nature_remo_<platform>_<appliance_id>); unchanged by this branch. |
-| `has-entity-name` | todo | Not set. Safe for entity ids (they live in the registry) but changes friendly names, so do it deliberately. |
+| `has-entity-name` | done | Set on NatureRemoBaseEntity. Unique ids unchanged; existing entity ids including bottom_reeme_* stay. |
 | `runtime-data` | done | entry.runtime_data holds the API client and coordinator; hass.data is no longer used. |
 | `test-before-configure` | done | Config flow calls GET /1/users/me before creating the entry. |
 | `test-before-setup` | done | Setup checks the token: rejected -> ConfigEntryAuthFailed (reauth), unreachable -> ConfigEntryNotReady. |
@@ -46,16 +46,16 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 | `log-when-unavailable` | done | Coordinator logs failures and recovery; repeated HTTP 429 opens a repair issue. |
 | `parallel-updates` | done | 1 on command platforms, 0 on sensor. |
 | `reauthentication-flow` | done | reauth_confirm step, refuses a token from a different account. |
-| `test-coverage` | done | 200 tests passing (1 skipped), 96.6% line coverage (Gold bar is 95%). |
+| `test-coverage` | done | Scenario tests in tests/SCENARIOS.md plus unit tests; Gold bar is 95%. |
 
-## Gold (16 done, 5 todo, 0 exempt)
+## Gold (20 done, 1 todo, 0 exempt)
 
 | Rule | Status | Notes |
 |---|---|---|
 | `devices` | done | Entities attach to Remo / appliance devices via device_info. |
 | `diagnostics` | done | diagnostics.py, token, serials, MACs, location and Remo IPs redacted. |
-| `discovery` | todo | Remo devices are believed to advertise over mDNS (_remo._tcp); confirm on the LAN, then add zeroconf to fill in local IPs. A draft lives on branch qs-discovery-20261113. |
-| `discovery-update-info` | todo | Depends on discovery; would update a Remo's local IP when it changes. |
+| `discovery` | done | Zeroconf `_remo._tcp.local.` in the manifest; confirm flow for a new Remo. Live LAN browse on 2026-11-26 still found no advertisement. |
+| `discovery-update-info` | done | Discovered IPs update options and any live NatureRemoLocalAPI.host in place; reload only when a protocol is set but no live client existed. |
 | `docs-data-update` | done | README 'How data is updated'. |
 | `docs-examples` | done | README 'Examples'. |
 | `docs-known-limitations` | done | README 'Known limitations'. |
@@ -63,13 +63,13 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 | `docs-supported-functions` | done | README 'Supported functions'. |
 | `docs-troubleshooting` | done | README 'Troubleshooting'. |
 | `docs-use-cases` | done | README 'Use cases'. |
-| `dynamic-devices` | todo | New appliances need a reload today. |
+| `dynamic-devices` | done | Coordinator listeners add entities for appliances that appear after setup; unique ids are not regenerated. |
 | `entity-category` | done | Oshirase is CONFIG; last-motion is DIAGNOSTIC. |
 | `entity-device-class` | done | Sensors already had classes; last-motion is now timestamp. |
-| `entity-disabled-by-default` | todo | No entity is disabled by default yet. Candidate: last-motion (already DIAGNOSTIC). |
-| `entity-translations` | todo | Needs has-entity-name first. |
+| `entity-disabled-by-default` | todo | No entity is disabled by default. last-motion is the only clearly noisy diagnostic; still needs a product decision. |
+| `entity-translations` | done | Sensors and motion use translation_key; en/ja strings are in strings.json and translations/. |
 | `exception-translations` | done | Setup, the light action and entity actions use translated errors. |
-| `icon-translations` | done | icons.json for the oshirase switch. Broader icons wait on has-entity-name. |
+| `icon-translations` | done | icons.json for the oshirase switch. |
 | `reconfiguration-flow` | done | reconfigure step replaces the token in place. |
 | `repair-issues` | done | Repair issue after three consecutive HTTP 429 polls, cleared on recovery. |
 | `stale-devices` | done | async_remove_config_entry_device; retired lock entities are still removed on setup. |
@@ -84,11 +84,9 @@ Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` enti
 
 ## Next steps, in order
 
-0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last non-name Bronze rule besides has-entity-name.
-1. With Evan's OK: set `_attr_has_entity_name = True` with translated names (friendly names change, entity ids do not), then finish entity-translations.
-2. Confirm Remo mDNS (`_remo._tcp`) on the LAN and merge or re-apply zeroconf discovery to fill in local IPs.
-3. Add entities for appliances discovered after setup (`dynamic-devices`).
-4. Decide whether last-motion should be disabled by default.
+0. Submit a logo/icon to home-assistant/brands (custom_integrations/nature_remo) to close the last Bronze rule (`brands`).
+1. Decide whether last-motion should be disabled by default (`entity-disabled-by-default`).
+2. A Remo was still not visible via `_remo._tcp` on the Home Assistant LAN (2026-11-13 and 2026-11-26); confirm on the subnet that actually has the Remo when convenient. Discovery code is already on this branch.
 
 Note: main (the お知らせ toggle in switch.py and the Fujitsu footer fixes, identical to the live copy) is merged into this branch, so the toggle and encoder behave exactly as live.
 

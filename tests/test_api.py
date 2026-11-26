@@ -239,6 +239,10 @@ async def test_send_command_signal_network_error() -> None:
 async def test_async_get_user_success() -> None:
     session = FakeSession(_ok({"id": "user-123"}))
     assert await async_get_user(session, "tok") == {"id": "user-123"}  # type: ignore[arg-type]
+    method, url, kwargs = session.calls[0]
+    assert method == "GET"
+    assert url == f"{NATURE_REMO_URL}/users/me"
+    assert kwargs["headers"]["Authorization"] == "Bearer tok"
 
 
 @pytest.mark.parametrize("status", [401, 403])

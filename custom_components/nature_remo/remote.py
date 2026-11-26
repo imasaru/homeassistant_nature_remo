@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
-from .entity import NatureRemoCoordinatorEntity
+from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -30,15 +30,22 @@ async def async_setup_entry(
     """Nature Remoのリモートエンティティを初期化する. / Set up remote entities for Nature Remo (IR Remotes)."""
     coordinator: NatureRemoCoordinator = entry.runtime_data.coordinator
     api: NatureRemoAPI = entry.runtime_data.api
+    known: set[str] = set()
 
-    entities = [
-        NatureRemoRemoteEntity(
-            coordinator=coordinator, api=api, remote_info=remote_info
-        )
-        for remote_info in coordinator.ir_remotes.values()
-    ]
+    def _add_new() -> None:
+        new = [
+            NatureRemoRemoteEntity(
+                coordinator=coordinator, api=api, remote_info=remote_info
+            )
+            for remote_info in coordinator.ir_remotes.values()
+            if remote_info["appliance_id"] not in known
+        ]
+        for entity in new:
+            known.add(entity._appliance_id)
+        if new:
+            async_add_entities(new)
 
-    async_add_entities(entities)
+    async_setup_dynamic_entities(entry, coordinator, _add_new)
 
 
 class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
@@ -56,7 +63,7 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
         """リモートエンティティを初期化. / Initialize the remote entity."""
         super().__init__(coordinator)
         self._attr_unique_id = f"nature_remo_remote_{remote_info['appliance_id']}"
-        self._attr_name = f"Nature Remo {remote_info["name"]}"
+        self._attr_name = remote_info["name"]
         self._coordinator = coordinator
         self._api = api
         self._device = remote_info["device"]

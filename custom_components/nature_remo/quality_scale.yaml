@@ -65,9 +65,11 @@ rules:
     comment: >-
       All entities set unique ids (nature_remo_<platform>_<appliance_id>); unchanged by this branch.
   has-entity-name:
-    status: todo
+    status: done
     comment: >-
-      Not set yet. Safe for entity ids (they live in the registry) but changes friendly names, so do it deliberately.
+      _attr_has_entity_name is set on NatureRemoBaseEntity. Unique ids are
+      unchanged, so existing entity ids (including bottom_reeme_*) stay.
+      Default friendly names are now "{device} {entity}".
   runtime-data:
     status: done
     comment: >-
@@ -140,13 +142,17 @@ rules:
     comment: >-
       diagnostics.py, token, serials, MACs, location and Remo IPs redacted.
   discovery:
-    status: todo
+    status: done
     comment: >-
-      Remo devices are believed to advertise over mDNS (_remo._tcp); confirm on the LAN, then add zeroconf to fill in local IPs.
+      Zeroconf _remo._tcp.local. is in the manifest. A new Remo opens a
+      confirm flow; an already-configured Remo updates the stored IP.
+      Live LAN browse on 2026-11-26 found no advertisement (likely another subnet).
   discovery-update-info:
-    status: todo
+    status: done
     comment: >-
-      Depends on discovery; would update a Remo's local IP when it changes.
+      async_apply_discovered_host updates the options IP and any live
+      NatureRemoLocalAPI.host in place; reloads only when a local protocol
+      is set but no live client existed.
   docs-data-update:
     status: done
     comment: >-
@@ -158,8 +164,8 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
-      README 'Known limitations' (rate limit, local IR, reload for new
-      appliances, names, illuminance scale).
+      README 'Known limitations' (rate limit, local IR, illuminance
+      scale, mDNS not seen on this LAN).
   docs-supported-devices:
     status: done
     comment: >-
@@ -177,9 +183,10 @@ rules:
     comment: >-
       README 'Use cases' section.
   dynamic-devices:
-    status: todo
+    status: done
     comment: >-
-      New appliances need a reload today.
+      Platforms re-scan the coordinator after each poll and add entities for
+      new appliances without a reload. Unique ids are not regenerated.
   entity-category:
     status: done
     comment: >-
@@ -192,10 +199,14 @@ rules:
       had device classes; last-motion is now timestamp.
   entity-disabled-by-default:
     status: todo
-  entity-translations:
-    status: todo
     comment: >-
-      Needs has-entity-name first.
+      No entity is disabled by default. last-motion is the only clearly noisy
+      diagnostic; disabling it still needs a product decision.
+  entity-translations:
+    status: done
+    comment: >-
+      Sensors and motion use translation_key; oshirase already did. English
+      and Japanese names live in strings.json and translations/.
   exception-translations:
     status: done
     comment: >-
@@ -205,7 +216,7 @@ rules:
     status: done
     comment: >-
       icons.json defines the oshirase switch icon (translation key oshirase).
-      Broader icon translations wait on has-entity-name.
+      Oshirase uses the oshirase translation key; other entities use device classes.
   reconfiguration-flow:
     status: done
     comment: >-
@@ -233,5 +244,4 @@ rules:
     status: done
     comment: >-
       mypy --strict (mypy.ini, py.typed) covers the package; tests/test_typing.py
-      enforces it. config_flow.py already passed before this work and was left
-      unchanged so a parallel discovery branch can merge cleanly.
+      enforces it. config_flow.py includes zeroconf discovery and discovery-update-info.

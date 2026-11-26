@@ -216,7 +216,8 @@ def test_local_climate_stays_available_when_cloud_down(hass: HomeAssistant) -> N
 def test_cloud_climate_has_no_local_attributes(hass: HomeAssistant) -> None:
     entity = _make_climate(hass)
     assert entity.extra_state_attributes == {}
-    assert entity.name == "Nature Remo Living AC"
+    assert entity.has_entity_name is True
+    assert entity._attr_name == "Living AC"
     assert entity.temperature_unit == "°C"
 
 
@@ -582,7 +583,8 @@ async def test_setup_entry_without_and_with_local(hass: HomeAssistant) -> None:
     coord.aircons = {}
     entry.options = {}
     await async_setup_entry(hass, entry, _add)  # type: ignore[arg-type]
-    assert added and added[0] == []
+    assert added == []
+    await coord.async_shutdown()
 
 
 async def test_cloud_command_rejects_non_dict_response(hass: HomeAssistant) -> None:

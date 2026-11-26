@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .coordinator import NatureRemoCoordinator
 from .const import DOMAIN
-from .entity import NatureRemoBaseEntity
+from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -45,21 +45,29 @@ async def async_setup_entry(
 
     coordinator: NatureRemoCoordinator = entry.runtime_data.coordinator
     api = entry.runtime_data.api
+    known: set[str] = set()
 
-    entities = []
-    for appliance in coordinator.lights.values():
-        entity = NatureRemoLight(
-            coordinator=coordinator,
-            appliance=appliance,
-            device=appliance["device"],
-            api=api,
-        )
-        entities.append(entity)
+    def _add_new() -> None:
+        new = []
+        for appliance in coordinator.lights.values():
+            aid = appliance["appliance_id"]
+            if aid in known:
+                continue
+            known.add(aid)
+            new.append(
+                NatureRemoLight(
+                    coordinator=coordinator,
+                    appliance=appliance,
+                    device=appliance["device"],
+                    api=api,
+                )
+            )
+        if not known:
+            _LOGGER.warning("No light appliances matched selected IDs.")
+        if new:
+            async_add_entities(new, True)
 
-    if not entities:
-        _LOGGER.warning("No light appliances matched selected IDs.")
-
-    async_add_entities(entities, True)
+    async_setup_dynamic_entities(entry, coordinator, _add_new)
 
 
 class NatureRemoLight(NatureRemoBaseEntity, LightEntity):
@@ -77,7 +85,7 @@ class NatureRemoLight(NatureRemoBaseEntity, LightEntity):
     ) -> None:
         """ライトエンティティの初期設定を行う. / Initialize the light entity."""
         self._attr_unique_id = f"nature_remo_light_{appliance['appliance_id']}"
-        self._attr_name = f"Nature Remo {appliance['name']}"
+        self._attr_name = appliance["name"]
         self._coordinator = coordinator  # コーディネーターを使う
         self._appliance = appliance
         self._device = device

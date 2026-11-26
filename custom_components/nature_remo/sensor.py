@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import NatureRemoCoordinator
 from .const import DOMAIN
-from .entity import NatureRemoCoordinatorEntity
+from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities
 
 PARALLEL_UPDATES = 0  # read-only, data comes from the coordinator
 
@@ -23,36 +23,42 @@ PARALLEL_UPDATES = 0  # read-only, data comes from the coordinator
 SENSOR_TYPES: dict[str, dict[str, Any]] = {
     "te": {
         "name": "Temperature",
+        "translation_key": "temperature",
         "unit": "°C",
         "device_class": "temperature",
         "state_class": "measurement",
     },
     "hu": {
         "name": "Humidity",
+        "translation_key": "humidity",
         "unit": "%",
         "device_class": "humidity",
         "state_class": "measurement",
     },
     "il": {
         "name": "Illuminance",
+        "translation_key": "illuminance",
         "unit": None,  # 単位は指定しない
         "device_class": "illuminance",
         "state_class": "measurement",
     },
     "buy_power": {
         "name": "Buy Power",
+        "translation_key": "buy_power",
         "unit": "kWh",
         "device_class": "energy",
         "state_class": "total_increasing",
     },
     "sold_power": {
         "name": "Sold Power",
+        "translation_key": "sold_power",
         "unit": "kWh",
         "device_class": "energy",
         "state_class": "total_increasing",
     },
     "current_power": {
         "name": "Current Power",
+        "translation_key": "current_power",
         "unit": "W",
         "device_class": "power",
         "state_class": "measurement",
@@ -71,13 +77,19 @@ async def async_setup_entry(
     Adds sensor entities based on information retrieved from Nature Remo.
     """
     coordinator: NatureRemoCoordinator = entry.runtime_data.coordinator
-    entities: list[SensorEntity | BinarySensorEntity] = []
+    known: set[str] = set()
 
-    # 電気使用量センサー
-    for appliance_id, data in coordinator.smart_meters.items():
-        for key, desc in SENSOR_TYPES.items():
-            if key in data:
-                entities.append(
+    def _add_new() -> None:
+        new: list[SensorEntity | BinarySensorEntity] = []
+        for appliance_id, data in coordinator.smart_meters.items():
+            for key, desc in SENSOR_TYPES.items():
+                if key not in data:
+                    continue
+                uid = f"nature_remo_sensor_{appliance_id}_{key}"
+                if uid in known:
+                    continue
+                known.add(uid)
+                new.append(
                     NatureRemoSensor(
                         coordinator,
                         appliance_id,
@@ -87,12 +99,15 @@ async def async_setup_entry(
                         desc,
                     )
                 )
-
-    # 温度、湿度、照度センサー
-    for device_id, data in coordinator.devices.items():
-        for key in ("te", "hu", "il"):
-            if key in data["events"]:
-                entities.append(
+        for device_id, data in coordinator.devices.items():
+            for key in ("te", "hu", "il"):
+                if key not in data["events"]:
+                    continue
+                uid = f"nature_remo_sensor_{device_id}_{key}"
+                if uid in known:
+                    continue
+                known.add(uid)
+                new.append(
                     NatureRemoSensor(
                         coordinator,
                         device_id,
@@ -106,37 +121,30 @@ async def async_setup_entry(
                         SENSOR_TYPES[key],
                     )
                 )
+        for device_id, data in coordinator.motion_sensors.items():
+            device = {
+                "device_id": data["device_id"],
+                "name": data["name"],
+                "firmware_version": data["firmware_version"],
+            }
+            if f"{device_id}_motion" not in known:
+                known.add(f"{device_id}_motion")
+                new.append(
+                    NatureRemoMotionBinarySensor(
+                        coordinator, device_id, data["name"], device
+                    )
+                )
+            if f"{device_id}_last_motion" not in known:
+                known.add(f"{device_id}_last_motion")
+                new.append(
+                    NatureRemoMotionTimeSensor(
+                        coordinator, device_id, data["name"], device
+                    )
+                )
+        if new:
+            async_add_entities(new)
 
-    # モーションセンサー
-    for device_id, data in coordinator.motion_sensors.items():
-        # モーション検出センサー（ON/OFF）の追加
-        entities.append(
-            NatureRemoMotionBinarySensor(
-                coordinator,
-                device_id,
-                data["name"],
-                {
-                    "device_id": data["device_id"],
-                    "name": data["name"],
-                    "firmware_version": data["firmware_version"],
-                },
-            )
-        )
-        # モーション検出センサー（検出時刻）の追加
-        entities.append(
-            NatureRemoMotionTimeSensor(
-                coordinator,
-                device_id,
-                data["name"],
-                {
-                    "device_id": data["device_id"],
-                    "name": data["name"],
-                    "firmware_version": data["firmware_version"],
-                },
-            )
-        )
-
-    async_add_entities(entities)
+    async_setup_dynamic_entities(entry, coordinator, _add_new)
 
 
 class NatureRemoSensor(NatureRemoCoordinatorEntity, SensorEntity):
@@ -155,7 +163,8 @@ class NatureRemoSensor(NatureRemoCoordinatorEntity, SensorEntity):
         """
         super().__init__(coordinator)
         self._attr_unique_id = f"nature_remo_sensor_{appliance_id}_{key}"
-        self._attr_name = f"Nature Remo {name} {description['name']}"
+        self._attr_name = description["name"]
+        self._attr_translation_key = description["translation_key"]
         self._device = device
         self._appliance_id = appliance_id
         self._attr_native_unit_of_measurement = description["unit"]
@@ -211,8 +220,9 @@ class NatureRemoMotionTimeSensor(NatureRemoCoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._device = device
-        self._attr_name = f"Nature Remo {name} Last Motion"
         self._attr_unique_id = f"{device_id}_last_motion"
+        self._attr_name = "Last Motion"
+        self._attr_translation_key = "last_motion"
         self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self._attr_native_unit_of_measurement = None
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -244,8 +254,9 @@ class NatureRemoMotionBinarySensor(
         super().__init__(coordinator)
         self._device = device
         self._device_id = device_id
-        self._attr_name = f"Nature Remo {name} Motion"
         self._attr_unique_id = f"{device_id}_motion"
+        self._attr_name = "Motion"
+        self._attr_translation_key = "motion"
         self._attr_device_class = BinarySensorDeviceClass.MOTION
 
     @property

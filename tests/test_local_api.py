@@ -113,11 +113,15 @@ async def test_get_last_signal_success() -> None:
     session = FakeSession(FakeResponse(200, json_data=payload))
     api = NatureRemoLocalAPI(session, "198.51.100.50")  # type: ignore[arg-type]
     assert await api.get_last_signal() == payload
-    assert session.calls[0][0] == "GET"
+    method, url, kwargs = session.calls[0]
+    assert method == "GET"
+    assert url == "http://198.51.100.50/messages"
+    assert kwargs["headers"] == LOCAL_HEADERS
 
 
 async def test_get_last_signal_empty() -> None:
-    session = FakeSession(FakeResponse(204))
+    # 204 means "no signal" even if a body is present; do not parse it.
+    session = FakeSession(FakeResponse(204, json_data={"format": "us", "data": [1]}))
     api = NatureRemoLocalAPI(session, "198.51.100.50")  # type: ignore[arg-type]
     assert await api.get_last_signal() is None
 

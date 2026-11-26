@@ -39,17 +39,27 @@ from .test_coordinator import APPLIANCES, DEVICE_LIVING, _mock_api
 from .test_errors import SETUP_GET_USER, USER, _setup_entry
 
 
+def _state_by_unique_id(hass: HomeAssistant, domain: str, unique_id: str):
+    from homeassistant.helpers import entity_registry as er
+
+    entity_id = er.async_get(hass).async_get_entity_id(domain, DOMAIN, unique_id)
+    assert entity_id is not None, f"missing {domain} unique_id={unique_id}"
+    state = hass.states.get(entity_id)
+    assert state is not None, f"no state for {entity_id}"
+    return entity_id, state
+
+
 async def test_entities_unavailable_after_cloud_failure(hass: HomeAssistant) -> None:
     entry = await _setup_entry(hass)
     coordinator = entry.runtime_data.coordinator
-    temp = hass.states.get("sensor.nature_remo_living_temperature")
-    light = hass.states.get("light.nature_remo_ceiling")
-    climate = hass.states.get("climate.nature_remo_living_ac")
-    remote = hass.states.get("remote.nature_remo_tv")
-    assert temp is not None and temp.state not in ("unavailable", "unknown")
-    assert light is not None and light.state != "unavailable"
-    assert climate is not None and climate.state != "unavailable"
-    assert remote is not None and remote.state != "unavailable"
+    temp_id, temp = _state_by_unique_id(hass, "sensor", "nature_remo_sensor_dev1_te")
+    light_id, light = _state_by_unique_id(hass, "light", "nature_remo_light_li1")
+    climate_id, climate = _state_by_unique_id(hass, "climate", "nature_remo_climate_ac1")
+    remote_id, remote = _state_by_unique_id(hass, "remote", "nature_remo_remote_ir1")
+    assert temp.state not in ("unavailable", "unknown")
+    assert light.state != "unavailable"
+    assert climate.state != "unavailable"
+    assert remote.state != "unavailable"
 
     from aiohttp import ClientError
 
@@ -57,10 +67,10 @@ async def test_entities_unavailable_after_cloud_failure(hass: HomeAssistant) -> 
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert coordinator.last_update_success is False
-    assert hass.states.get("sensor.nature_remo_living_temperature").state == "unavailable"
-    assert hass.states.get("light.nature_remo_ceiling").state == "unavailable"
-    assert hass.states.get("climate.nature_remo_living_ac").state == "unavailable"
-    assert hass.states.get("remote.nature_remo_tv").state == "unavailable"
+    assert hass.states.get(temp_id).state == "unavailable"
+    assert hass.states.get(light_id).state == "unavailable"
+    assert hass.states.get(climate_id).state == "unavailable"
+    assert hass.states.get(remote_id).state == "unavailable"
 
 
 async def test_light_available_property() -> None:

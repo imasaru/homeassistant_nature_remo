@@ -294,10 +294,10 @@ data:
 - The Nature Remo cloud allows about 30 requests per 5 minutes per token. A short update interval will hit HTTP 429; the integration then marks cloud entities unavailable and raises a repair issue if 429s keep happening.
 - Local IR encoding is only implemented for the Fujitsu AR-RFF2J remote. Other ACs stay on the cloud API.
 - Local IR is optimistic: the Remo does not report whether the AC received the frame. Cloud settings are ignored for 60 seconds after a local send, because the cloud never sees those commands.
-- New appliances added in the Nature app are picked up after a reload of the integration (or a Home Assistant restart).
-- Discovery of a Remo's LAN address via mDNS (`_remo._tcp`) is not enabled on this branch; enter the IP under *Configure*.
+- New appliances added in the Nature app appear on the next poll; a reload is not required.
+- Zeroconf discovery (`_remo._tcp`) fills in a Remo's LAN address when the device advertises on the same network as Home Assistant. If it does not appear, enter the IP under *Configure*.
 - Illuminance is Nature's relative 0–200 scale, not lux.
-- Friendly entity names still include a "Nature Remo" prefix. Switching to Home Assistant's device-based names (`has_entity_name`) would change what is shown in the UI and is left for a deliberate update.
+- Default friendly names are `{device} {entity}` (for example `Living Living AC`). Existing entity ids, including custom `bottom_reeme_*` ids, do not change.
 
 ## Troubleshooting
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY
@@ -28,6 +29,7 @@ from .api import (
 )
 from .const import DEFAULT_UPDATE_INTERVAL, DOMAIN
 from .coordinator import NatureRemoCoordinator
+from .local_api import NatureRemoLocalAPI
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["climate", "light", "sensor", "remote", "switch"]
@@ -41,6 +43,9 @@ class NatureRemoRuntimeData:
     coordinator: NatureRemoCoordinator
     # お知らせ (notification beep) toggle per AC appliance id: switch -> climate
     oshirase: dict[str, bool] = field(default_factory=dict)
+    # Shared LAN clients, keyed by Remo device id, so discovery can update the host
+    local_apis: dict[str, NatureRemoLocalAPI] = field(default_factory=dict)
+    local_pollers: dict[str, Any] = field(default_factory=dict)
 
 
 type NatureRemoConfigEntry = ConfigEntry[NatureRemoRuntimeData]

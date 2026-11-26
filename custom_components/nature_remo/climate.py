@@ -24,7 +24,6 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from datetime import timedelta
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .coordinator import NatureRemoCoordinator
-from .entity import NatureRemoBaseEntity
 from .const import (
     DOMAIN,
     LOCAL_POLL_INTERVAL,
@@ -34,6 +33,7 @@ from .const import (
     OPT_LOCAL_PROTOCOL,
 )
 from .local_api import NatureRemoLocalAPI, NatureRemoLocalError
+from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
 from .ir import fujitsu_arrff2j as fujitsu
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,78 +94,96 @@ PLATFORM_SCHEMA = vol.Schema(
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """
-    UI設定からエアコンエンティティを追加.
-    Add air conditioner entity from UI configuration.
-    """
+    """Add climate entities, including appliances that appear after setup."""
     _LOGGER.info("Nature Remo Climate: async_setup_entry called!")
     _LOGGER.debug(f"config_entry.options: {entry.options}")
 
     coordinator: NatureRemoCoordinator = entry.runtime_data.coordinator
     api = entry.runtime_data.api
+    runtime = entry.runtime_data
+    if getattr(runtime, "local_apis", None) is None:
+        runtime.local_apis = {}
+    if getattr(runtime, "local_pollers", None) is None:
+        runtime.local_pollers = {}
 
-    entities = []
     session = async_get_clientsession(hass)
     device_registry = dr.async_get(hass)
+    known: set[str] = set()
 
-    for appliance in coordinator.aircons.values():
-        remo_device_id = appliance["device"]["device_id"]
-        local_protocol = entry.options.get(
-            OPT_LOCAL_PROTOCOL.format(appliance_id=appliance["appliance_id"]),
-            LOCAL_PROTOCOL_NONE,
-        )
-        local_api = None
-        if local_protocol != LOCAL_PROTOCOL_NONE:
-            host = _local_host_for_device(device_registry, entry, remo_device_id)
-            if host:
-                local_api = NatureRemoLocalAPI(session, host)
-            else:
-                _LOGGER.warning(
-                    "[%s] local protocol %s selected but no IP address configured for its Remo"
-                    " device; using the cloud API",
-                    appliance["name"],
-                    local_protocol,
-                )
-                local_protocol = LOCAL_PROTOCOL_NONE
-
-        entity = NatureRemoClimate(
-            coordinator=coordinator,
-            appliance=appliance,
-            device=appliance["device"],
-            api=api,
-            entry_id=entry.entry_id,  # [Issue#4] entry_idのみ保持してoptionsにアクセスする
-            local_protocol=local_protocol,
-            local_api=local_api,
-        )
-        entities.append(entity)
-
-    if not entities:
-        _LOGGER.warning("No climate appliances matched selected IDs.")
-
-    async_add_entities(entities, True)
-
-    # [local-api] optional poller: GET /messages and apply decoded remote presses
-    by_device: dict[str, list[NatureRemoClimate]] = {}
-    for entity in entities:
-        if entity.local_api is not None:
-            by_device.setdefault(entity.remo_device_id, []).append(entity)
-    for remo_device_id, dev_entities in by_device.items():
-        if not entry.options.get(OPT_LOCAL_POLL.format(device_id=remo_device_id), False):
-            continue
-        local_api = dev_entities[0].local_api
-        if local_api is None:
-            continue
-        poller = LocalMessagePoller(hass, local_api, dev_entities)
-        entry.async_on_unload(
-            async_track_time_interval(
-                hass, poller.async_poll, timedelta(seconds=LOCAL_POLL_INTERVAL)
+    def _add_new() -> None:
+        new: list[NatureRemoClimate] = []
+        for appliance in coordinator.aircons.values():
+            aid = appliance["appliance_id"]
+            if aid in known:
+                continue
+            known.add(aid)
+            remo_device_id = appliance["device"]["device_id"]
+            local_protocol = entry.options.get(
+                OPT_LOCAL_PROTOCOL.format(appliance_id=aid),
+                LOCAL_PROTOCOL_NONE,
             )
-        )
-        _LOGGER.info(
-            "Local /messages polling enabled for Remo %s (%s)",
-            remo_device_id,
-            local_api.host,
-        )
+            local_api = None
+            if local_protocol != LOCAL_PROTOCOL_NONE:
+                host = _local_host_for_device(device_registry, entry, remo_device_id)
+                if host:
+                    local_api = runtime.local_apis.get(remo_device_id)
+                    if local_api is None:
+                        local_api = NatureRemoLocalAPI(session, host)
+                        runtime.local_apis[remo_device_id] = local_api
+                    elif local_api.host != host:
+                        local_api.host = host
+                else:
+                    _LOGGER.warning(
+                        "[%s] local protocol %s selected but no IP address configured for its Remo"
+                        " device; using the cloud API",
+                        appliance["name"],
+                        local_protocol,
+                    )
+                    local_protocol = LOCAL_PROTOCOL_NONE
+
+            entity = NatureRemoClimate(
+                coordinator=coordinator,
+                appliance=appliance,
+                device=appliance["device"],
+                api=api,
+                entry_id=entry.entry_id,
+                local_protocol=local_protocol,
+                local_api=local_api,
+            )
+            new.append(entity)
+            if local_api is not None:
+                poller = runtime.local_pollers.get(remo_device_id)
+                if poller is not None:
+                    poller._entities.append(entity)
+
+        if not known:
+            _LOGGER.warning("No climate appliances matched selected IDs.")
+        if new:
+            async_add_entities(new, True)
+
+        for entity in new:
+            if entity.local_api is None:
+                continue
+            remo_device_id = entity.remo_device_id
+            if remo_device_id in runtime.local_pollers:
+                continue
+            if not entry.options.get(OPT_LOCAL_POLL.format(device_id=remo_device_id), False):
+                continue
+            siblings = [e for e in new if e.remo_device_id == remo_device_id and e.local_api is not None]
+            poller = LocalMessagePoller(hass, entity.local_api, siblings)
+            runtime.local_pollers[remo_device_id] = poller
+            entry.async_on_unload(
+                async_track_time_interval(
+                    hass, poller.async_poll, timedelta(seconds=LOCAL_POLL_INTERVAL)
+                )
+            )
+            _LOGGER.info(
+                "Local /messages polling enabled for Remo %s (%s)",
+                remo_device_id,
+                entity.local_api.host,
+            )
+
+    async_setup_dynamic_entities(entry, coordinator, _add_new)
 
 
 def _local_host_for_device(
@@ -264,7 +282,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         _LOGGER.debug(f'[{appliance["name"]}]Start __init__')
         try:
             self._attr_unique_id = f"nature_remo_climate_{appliance['appliance_id']}"
-            self._attr_name = f"Nature Remo {appliance['name']}"
+            self._attr_name = appliance["name"]
             self._coordinator = coordinator
             self._appliance = appliance
             self._device = device
@@ -383,11 +401,6 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     def current_humidity(self) -> float | None:
         """現在の湿度を返す / Return the current room humidity."""
         return self._humidity
-
-    @property
-    def name(self) -> str | None:
-        """エアコンの表示名を返す. / Return the display name of the air conditioner."""
-        return self._attr_name
 
     @property
     def temperature_unit(self) -> str:

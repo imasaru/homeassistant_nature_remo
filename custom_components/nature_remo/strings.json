@@ -32,6 +32,16 @@
         "data_description": {
           "api_key": "A Nature Remo cloud access token for the same account."
         }
+      },
+      "zeroconf_confirm": {
+        "title": "Nature Remo found",
+        "description": "A Nature Remo ({name}) was found at {host}. Enter an access token from https://home.nature.global to set it up. If this Remo already belongs to an account in Home Assistant, its stored local IP is updated automatically.",
+        "data": {
+          "api_key": "Access token"
+        },
+        "data_description": {
+          "api_key": "The Nature Remo cloud access token. It is checked before setup finishes."
+        }
       }
     },
     "error": {
@@ -85,6 +95,34 @@
     "switch": {
       "oshirase": {
         "name": "Oshirase"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "Temperature"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "illuminance": {
+        "name": "Illuminance"
+      },
+      "buy_power": {
+        "name": "Buy Power"
+      },
+      "sold_power": {
+        "name": "Sold Power"
+      },
+      "current_power": {
+        "name": "Current Power"
+      },
+      "last_motion": {
+        "name": "Last Motion"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
       }
     }
   }
