@@ -59,6 +59,8 @@ a service result, a repair issue, or a registry entity_id.
 - **Illuminance scale / missing motion `created_at` / unknown smart-meter EPC**: coordinator unit tests, not user-visible oracles in this file.
 - **entity-disabled-by-default for last-motion**: not implemented; needs Evan's OK. No scenario until then.
 
+A fresh 30-survivor sample (seed 20261126) after the rerun is in `docs/mutmut-survivor-sample-20261126-rerun.md`: 3 real (10%), 18 equivalent, 9 out of contract. Extrapolated remaining real gaps among the 552: ~55.
+
 Do not add tests only to raise a mutation score. Close a mutmut survivor only
 when the mutant changes a user-visible oracle in this matrix (or a clearly
 missing row that should have been here).
@@ -66,8 +68,7 @@ missing row that should have been here).
 ## Mutation testing notes
 
 A scoped mutmut run (venv-only, `setup.cfg`) targeted `climate.py`, `api.py`, and
-`local_api.py`. After earlier contract tests, that run was 1492 mutants, 788
-caught, 704 survived (~52.8%).
+`local_api.py`. The first scoped run was 1492 mutants, 788 caught, 704 survived (~52.8%). After the climate/api/local_api contract-test pass, a full rerun was **1521 mutants, 969 caught, 552 survived, 0 timeout, 0 inconclusive (~63.7%)**.
 
 A random sample of 60 of those 704 (seed 20261126; 41 climate / 14 api /
 5 local_api) is classified in `docs/mutmut-survivor-sample-20261126.md`:
