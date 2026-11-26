@@ -171,6 +171,12 @@ class NatureRemoLight(NatureRemoBaseEntity, LightEntity):
             # 有効な効果を取得
             effect_buttons = appliance["light"].get("buttons", [])
             self._supported_effects = [btn["name"] for btn in effect_buttons]
+            # "on" and "off" are always available even when the cloud returns
+            # an empty button list (some lights omit buttons entirely).
+            if "on" not in self._supported_effects:
+                self._supported_effects.append("on")
+            if "off" not in self._supported_effects:
+                self._supported_effects.append("off")
             _LOGGER.debug(f"[{self._attr_name}]有効ボタン: {self._supported_effects}")
 
         # HomeAssistantへ状態を通知

@@ -337,3 +337,26 @@ async def test_light_state_without_a_button_list_still_updates(
     state = hass.states.get(light_id)
     assert state.state == "on"
     assert state.attributes["mode"] == "on"
+
+
+async def test_light_with_empty_button_list_allows_on_off(
+    hass: HomeAssistant,
+) -> None:
+    """A light that reports no buttons must still accept turn_on/turn_off."""
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    light_id = _entity_id(hass, "light", "nature_remo_light_li1")
+
+    # Simulate cloud reply with no buttons at all.
+    http.appliances[1]["light"] = {"state": {"power": "off"}}
+    await _poll(hass, entry, http)
+
+    # turn_on should succeed even with an empty button list.
+    await _call(hass, http, "light", "turn_on", {"entity_id": light_id})
+    assert hass.states.get(light_id).state == "on"
+    assert _posts_to(http, "/appliances/li1/light")[-1] == {"button": "on"}
+
+    # turn_off should also succeed.
+    await _call(hass, http, "light", "turn_off", {"entity_id": light_id})
+    assert hass.states.get(light_id).state == "off"
+    assert _posts_to(http, "/appliances/li1/light")[-1] == {"button": "off"}
