@@ -77,7 +77,7 @@ missing row that should have been here).
 ## Mutation testing notes
 
 A scoped mutmut run (venv-only, `setup.cfg`) targeted `climate.py`, `api.py`, and
-`local_api.py`. The first scoped run was 1492 mutants, 788 caught, 704 survived (~52.8%). After the climate/api/local_api contract-test pass, a full rerun was **1521 mutants, 969 caught, 552 survived, 0 timeout, 0 inconclusive (~63.7%)**. After the 40-sample contract tests, an honest retest of previously survived mutants is **1521 mutants, 999 caught, 522 survived, 0 timeout, 0 inconclusive (999/1521 = 65.7%)**; see `docs/mutmut-survivor-rerun-20261126-4156f1e.md`.
+`local_api.py`. The first scoped run was 1492 mutants, 788 caught, 704 survived (~52.8%). After the climate/api/local_api contract-test pass, a full rerun was **1521 mutants, 969 caught, 552 survived, 0 timeout, 0 inconclusive (~63.7%)**. After the 40-sample contract tests, an honest retest of previously survived mutants is **1521 mutants, 999 caught, 522 survived, 0 timeout, 0 inconclusive (999/1521 = 65.7%)**; see `docs/mutmut-survivor-rerun-20261126-4156f1e.md`. After the swing-contract tests, a climate-only retest is **1521 mutants, 1004 caught, 517 survived (1004/1521 = 66.0%)**; see `docs/mutmut-survivor-rerun-20261126-efb2f79.md`. A 49-survivor api+local_api sample (seed 2026112615) found 0 real gaps (`docs/mutmut-survivor-sample-20261126-api-local.md`).
 
 A random sample of 60 of those 704 (seed 20261126; 41 climate / 14 api /
 5 local_api) is classified in `docs/mutmut-survivor-sample-20261126.md`:
