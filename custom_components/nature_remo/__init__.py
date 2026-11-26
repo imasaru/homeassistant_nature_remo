@@ -113,6 +113,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: NatureRemoConfigEntry) -
     The token is checked first so a revoked token starts re-authentication
     and an unreachable cloud makes Home Assistant retry later.
     """
+
+    async def _async_reload_on_options_change() -> None:
+        """Reload the config entry when options change."""
+        await hass.config_entries.async_reload(entry.entry_id)
+
+    entry.async_on_unload(entry.add_update_listener(_async_reload_on_options_change))
     token: str = entry.data[CONF_API_KEY]
     try:
         user = await async_get_user(async_get_clientsession(hass), token)
