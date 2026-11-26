@@ -15,7 +15,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
@@ -174,3 +174,22 @@ async def test_send_light_mode_to_a_non_remo_light_names_it(hass: HomeAssistant)
     assert info.value.translation_domain == DOMAIN
     assert info.value.translation_key == "entity_not_found"
     assert info.value.translation_placeholders == {"entity_id": "light.kitchen"}
+
+
+async def test_send_light_mode_with_the_cloud_down_reports_cannot_connect(
+    hass: HomeAssistant,
+) -> None:
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    await async_setup_component(hass, DOMAIN, {})
+    light_id = _entity_id(hass, "light", "nature_remo_light_li1")
+    http.cloud_down = True
+
+    with pytest.raises(HomeAssistantError) as info:
+        await _light_mode(hass, http, {"entity_id": light_id, "mode": "night"})
+
+    assert info.value.translation_domain == DOMAIN
+    assert info.value.translation_key == "cannot_connect"
+    state = hass.states.get(light_id)
+    assert state.state == "off"
+    assert state.attributes["mode"] == "on"

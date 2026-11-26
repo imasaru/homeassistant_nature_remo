@@ -13,6 +13,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
+    HomeAssistantError,
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
@@ -84,7 +85,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 translation_placeholders={"mode": str(mode)},
             )
 
-        await api.send_light_command(light_entity._appliance_id, mode)
+        try:
+            await api.send_light_command(light_entity._appliance_id, mode)
+        except (NatureRemoAuthError, NatureRemoConnectionError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            ) from err
 
         light_entity._last_mode = mode
         light_entity._is_on = mode != "off"
