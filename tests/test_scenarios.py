@@ -74,7 +74,9 @@ async def test_user_adds_account_and_sees_climate_and_sensors(
     temp = hass.states.get(temp_id)
     assert temp is not None
     assert temp.state == "22.5"
-    assert "Living" in (temp.attributes.get("friendly_name") or "")
+    assert temp.attributes.get("friendly_name") == "Living Temperature"
+    assert state.attributes.get("friendly_name") == "Living AC"
+    assert "Living Living" not in (state.attributes.get("friendly_name") or "")
 
 
 async def test_set_hvac_mode_posts_aircon_settings_and_updates_state(
@@ -188,6 +190,8 @@ async def test_local_ir_failure_falls_back_to_cloud(
     cloud_posts = [url for url, _d, _j in http.posts if "/aircon_settings" in url]
     assert local_posts, "expected a local IR POST"
     assert cloud_posts, "expected cloud fallback POST"
+    cloud_payloads = [data for url, data, _j in http.posts if "/aircon_settings" in url]
+    assert any(isinstance(data, dict) and "temperature" in data for data in cloud_payloads)
     state = hass.states.get(climate_id)
     assert state is not None
     assert state.state == "heat"
@@ -228,3 +232,384 @@ async def test_rejected_token_does_not_create_entry(hass: HomeAssistant) -> None
     assert result["type"] == "form"
     assert result["errors"]
     assert hass.config_entries.async_entries(DOMAIN) == []
+
+
+async def _enable_local_fujitsu(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    http: NatureHTTP,
+    *,
+    poll: bool = False,
+) -> None:
+    from custom_components.nature_remo.const import OPT_LOCAL_POLL
+
+    device = next(
+        dev
+        for dev in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        if (DOMAIN, "dev1") in dev.identifiers
+    )
+    options = {
+        device.id: "198.51.100.50",
+        OPT_LOCAL_PROTOCOL.format(appliance_id="ac1"): LOCAL_PROTOCOL_FUJITSU_ARRFF2J,
+    }
+    if poll:
+        options[OPT_LOCAL_POLL.format(device_id="dev1")] = True
+    hass.config_entries.async_update_entry(entry, options=options)
+    with install_session(http):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def _remove_device_via_ui(
+    hass: HomeAssistant, entry: MockConfigEntry, device_id: str
+) -> bool:
+    """Same sequence the device-registry UI uses to detach a Remo."""
+    from homeassistant.loader import async_get_integration
+
+    integration = await async_get_integration(hass, DOMAIN)
+    component = await integration.async_get_component()
+    registry = dr.async_get(hass)
+    device = registry.async_get(device_id)
+    assert device is not None
+    if not await component.async_remove_config_entry_device(hass, entry, device):
+        return False
+    registry.async_update_device(device_id, remove_config_entry_id=entry.entry_id)
+    return True
+
+
+async def test_set_temperature_fan_and_swing_via_services(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": climate_id, "temperature": 22},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "climate",
+            "set_fan_mode",
+            {"entity_id": climate_id, "fan_mode": "2"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "climate",
+            "set_swing_mode",
+            {"entity_id": climate_id, "swing_mode": "swing"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    cloud = [data for url, data, _j in http.posts if "/aircon_settings" in url]
+    assert any(
+        isinstance(data, dict) and data.get("temperature") in ("22", 22, "22.0")
+        for data in cloud
+    )
+    assert any(isinstance(data, dict) and data.get("air_volume") == "2" for data in cloud)
+    assert any(
+        isinstance(data, dict) and data.get("air_direction") == "swing" for data in cloud
+    )
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("temperature") == 22
+    assert state.attributes.get("fan_mode") == "2"
+    assert state.attributes.get("swing_mode") == "swing"
+    modes = [str(m) for m in (state.attributes.get("hvac_modes") or [])]
+    assert "auto" in modes or "heat_cool" in modes
+    assert any(
+        isinstance(data, dict) and data.get("operation_mode") == "cool"
+        for data in cloud
+    )
+
+
+async def test_light_turn_on_off_and_send_light_mode(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    light_id = _entity_id(hass, "light", "nature_remo_light_li1")
+    with install_session(http):
+        await hass.services.async_call(
+            "light", "turn_on", {"entity_id": light_id}, blocking=True
+        )
+        await hass.async_block_till_done()
+    assert hass.states.get(light_id).state == "on"
+    assert any(url.endswith("/appliances/li1/light") for url, _d, _j in http.posts)
+
+    with install_session(http):
+        await hass.services.async_call(
+            "light", "turn_off", {"entity_id": light_id}, blocking=True
+        )
+        await hass.async_block_till_done()
+    assert hass.states.get(light_id).state == "off"
+
+    from homeassistant.setup import async_setup_component
+
+    await async_setup_component(hass, DOMAIN, {})
+    with install_session(http):
+        await hass.services.async_call(
+            DOMAIN,
+            "send_light_mode",
+            {"entity_id": light_id, "mode": "night"},
+            blocking=True,
+            return_response=True,
+        )
+        await hass.async_block_till_done()
+    assert hass.states.get(light_id).state == "on"
+    light_posts = [data for url, data, _j in http.posts if url.endswith("/appliances/li1/light")]
+    assert any(isinstance(data, dict) and data.get("button") == "night" for data in light_posts)
+
+
+async def test_remote_send_command_posts_signal_and_rejects_unknown(
+    hass: HomeAssistant,
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    remote_id = _entity_id(hass, "remote", "nature_remo_remote_ir1")
+    with install_session(http):
+        await hass.services.async_call(
+            "remote",
+            "send_command",
+            {"entity_id": remote_id, "command": "on"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    assert any("/signals/s1/send" in url for url, _d, _j in http.posts)
+    state = hass.states.get(remote_id)
+    assert state is not None
+    assert state.state == "on"
+
+    with install_session(http):
+        try:
+            await hass.services.async_call(
+                "remote",
+                "send_command",
+                {"entity_id": remote_id, "command": "no-such-button"},
+                blocking=True,
+            )
+            raised = False
+        except HomeAssistantError:
+            raised = True
+    assert raised, "unknown remote command should fail"
+
+
+async def test_oshirase_switch_toggles_climate_flag(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    switch_id = _entity_id(hass, "switch", "nature_remo_oshirase_ac1")
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    assert hass.states.get(switch_id).state == "off"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": switch_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(switch_id).state == "on"
+    assert hass.states.get(climate_id).attributes.get("oshirase") is True
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": switch_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(switch_id).state == "off"
+    assert hass.states.get(climate_id).attributes.get("oshirase") is False
+
+
+async def test_local_ir_success_does_not_call_cloud(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 200
+    http.posts.clear()
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    local_posts = [url for url, _d, _j in http.posts if url.rstrip("/").endswith("/messages")]
+    cloud_posts = [url for url, _d, _j in http.posts if "/aircon_settings" in url]
+    assert local_posts
+    assert cloud_posts == []
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("last_command_path") == "local"
+
+
+async def test_token_revoked_after_setup_starts_reauth(hass: HomeAssistant) -> None:
+    from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    http.cloud_get_status = 401
+    await _poll(hass, entry, http)
+    assert entry.state in (
+        ConfigEntryState.SETUP_ERROR,
+        ConfigEntryState.SETUP_RETRY,
+    ) or any(
+        flow["context"].get("source") == SOURCE_REAUTH
+        for flow in hass.config_entries.flow.async_progress()
+    )
+    # Wait for HA to open the reauth flow after ConfigEntryAuthFailed.
+    await hass.async_block_till_done()
+    flows = [
+        flow
+        for flow in hass.config_entries.flow.async_progress()
+        if flow["context"].get("source") == SOURCE_REAUTH
+    ]
+    assert flows, f"expected a reauth flow, entry.state={entry.state}"
+    http.cloud_get_status = 200
+    with install_session(http):
+        result = await hass.config_entries.flow.async_configure(
+            flows[0]["flow_id"], {CONF_API_KEY: "new-token"}
+        )
+        await hass.async_block_till_done()
+    assert result.get("reason") == "reauth_successful" or result.get("type") in (
+        "abort",
+        "create_entry",
+    )
+    temp_id = _entity_id(hass, "sensor", "nature_remo_sensor_dev1_te")
+    assert hass.states.get(temp_id) is not None
+    assert hass.states.get(temp_id).state != STATE_UNAVAILABLE
+
+
+async def test_stale_remo_can_be_removed_live_remo_cannot(
+    hass: HomeAssistant,
+) -> None:
+    from .http_boundary import DEVICE_BEDROOM
+
+    http = NatureHTTP()
+    http.devices = [http.devices[0], DEVICE_BEDROOM]
+    entry = await _setup_loaded(hass, http)
+    registry = dr.async_get(hass)
+    living = next(
+        dev
+        for dev in dr.async_entries_for_config_entry(registry, entry.entry_id)
+        if (DOMAIN, "dev1") in dev.identifiers
+    )
+    bedroom = next(
+        dev
+        for dev in dr.async_entries_for_config_entry(registry, entry.entry_id)
+        if (DOMAIN, "dev2") in dev.identifiers
+    )
+    assert await _remove_device_via_ui(hass, entry, living.id) is False
+    assert registry.async_get(living.id) is not None
+
+    http.devices = [http.devices[0]]  # Bedroom Remo left the Nature account
+    await _poll(hass, entry, http)
+    assert await _remove_device_via_ui(hass, entry, bedroom.id) is True
+    assert registry.async_get(bedroom.id) is None
+    assert registry.async_get(living.id) is not None
+
+
+async def test_local_set_temperature_can_include_hvac_mode(hass: HomeAssistant) -> None:
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 200
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": climate_id, "temperature": 22, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("temperature") == 22
+    assert state.attributes.get("last_command_path") == "local"
+    # A temperature+mode send must not drop the current swing setting.
+    assert state.attributes.get("swing_mode") == "still"
+
+
+async def test_local_turn_on_from_off_sets_power_on_bit(hass: HomeAssistant) -> None:
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 200
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "off"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    http.posts.clear()
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    signals = [body for url, _d, body in http.posts if str(url).rstrip("/").endswith("/messages")]
+    assert signals, "expected a local IR POST"
+    decoded = fujitsu.decode_remo_signal(signals[-1])
+    assert decoded is not None
+    assert decoded.power_on is True
+    assert hass.states.get(climate_id).state == "heat"
+
+
+async def test_physical_remote_press_updates_climate_after_baseline(
+    hass: HomeAssistant,
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.nature_remo.const import LOCAL_POLL_INTERVAL
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http, poll=True)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    cool = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_COOL, temperature=24.0)
+    )
+    heat = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_HEAT, temperature=22.0)
+    )
+    http.local_get_body = cool
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL + 1)
+        )
+        await hass.async_block_till_done()
+    # First poll is a baseline of an old frame; the AC stays on its current state.
+    assert hass.states.get(climate_id).state == "cool"
+    assert hass.states.get(climate_id).attributes.get("temperature") == 24
+
+    http.local_get_body = heat
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL * 2 + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("temperature") == 22
+    assert state.attributes.get("last_command_path") == "remote_ir"
+
+    # A subsequent cloud poll still reports the pre-press cool/24 settings;
+    # local state from the physical remote must not be overwritten.
+    with install_session(http):
+        await _poll(hass, entry, http)
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("temperature") == 22

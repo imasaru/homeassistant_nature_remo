@@ -217,7 +217,7 @@ def test_cloud_climate_has_no_local_attributes(hass: HomeAssistant) -> None:
     entity = _make_climate(hass)
     assert entity.extra_state_attributes == {}
     assert entity.has_entity_name is True
-    assert entity._attr_name == "Living AC"
+    assert entity._attr_name == "AC"
     assert entity.temperature_unit == "°C"
 
 
@@ -400,6 +400,7 @@ def test_fan_and_swing_protocol_helpers(hass: HomeAssistant) -> None:
         "cool": {"vol": ["quiet", "low", "medium", "mid", "high", "powerful", "auto"], "dir": ["foo"]}
     }
     names, levels = entity._fan_levels()
+    assert names == ["quiet", "low", "medium", "mid", "high", "powerful"]
     assert len(names) == 6
     assert entity._swing_from_protocol("off") == "foo"
     assert entity._swing_from_protocol("vertical") == "foo"
@@ -537,6 +538,8 @@ async def test_restore_local_state(hass: HomeAssistant) -> None:
     await entity._async_restore_local_state()
     assert entity.hvac_mode is HVACMode.HEAT
     assert entity.target_temperature == 21.0
+    assert entity.fan_mode == "2"
+    assert entity.swing_mode == "still"
     assert entity._has_local_state is True
     last_off = SimpleNamespace(state=HVACMode.OFF, attributes={})
     entity.async_get_last_state = AsyncMock(return_value=last_off)  # type: ignore[method-assign]

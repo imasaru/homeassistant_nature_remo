@@ -2,8 +2,10 @@
 
 This covers the quality-scale common-modules rule (a shared entity.py).
 Entities use `_attr_has_entity_name = True` so Home Assistant builds the
-friendly name as "{device} {entity}". Unique ids are unchanged, so entity
-ids already in the registry (including bottom_reeme_*) stay the same.
+friendly name as "{device} {entity}". Appliance nicknames that already
+start with the Remo device name have that prefix stripped so the UI does
+not show "Living Living AC". Unique ids are unchanged, so entity ids
+already in the registry (including bottom_reeme_*) stay the same.
 """
 
 from __future__ import annotations
@@ -17,6 +19,33 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
+
+
+
+def entity_name_without_device_prefix(
+    device_name: str | None, entity_name: str | None
+) -> str | None:
+    """Return an entity name that will not repeat the device name in the UI.
+
+    With has_entity_name, Home Assistant shows "{device} {entity}". If the
+    Nature appliance is already called "Living AC" on a device named "Living",
+    stripping the leading device prefix leaves "AC" and the friendly name is
+    "Living AC". When the names are the same, return None so the entity uses
+    only the device name (the device's main feature).
+    """
+    name = (entity_name or "").strip()
+    device = (device_name or "").strip()
+    if not name:
+        return None
+    if not device:
+        return name
+    if name.lower() == device.lower():
+        return None
+    prefix = device + " "
+    if name.lower().startswith(prefix.lower()):
+        stripped = name[len(device) :].strip()
+        return stripped or None
+    return name
 
 
 def async_setup_dynamic_entities(

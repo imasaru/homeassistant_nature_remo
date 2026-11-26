@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .const import DOMAIN
 from .coordinator import NatureRemoCoordinator
-from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities
+from .entity import NatureRemoCoordinatorEntity, async_setup_dynamic_entities, entity_name_without_device_prefix
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -63,7 +63,9 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
         """リモートエンティティを初期化. / Initialize the remote entity."""
         super().__init__(coordinator)
         self._attr_unique_id = f"nature_remo_remote_{remote_info['appliance_id']}"
-        self._attr_name = remote_info["name"]
+        self._attr_name = entity_name_without_device_prefix(
+            (remote_info.get("device") or {}).get("name"), remote_info["name"]
+        )
         self._coordinator = coordinator
         self._api = api
         self._device = remote_info["device"]

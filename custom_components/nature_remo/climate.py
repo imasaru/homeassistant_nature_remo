@@ -33,7 +33,7 @@ from .const import (
     OPT_LOCAL_PROTOCOL,
 )
 from .local_api import NatureRemoLocalAPI, NatureRemoLocalError
-from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
+from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities, entity_name_without_device_prefix
 from .ir import fujitsu_arrff2j as fujitsu
 
 _LOGGER = logging.getLogger(__name__)
@@ -282,7 +282,9 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         _LOGGER.debug(f'[{appliance["name"]}]Start __init__')
         try:
             self._attr_unique_id = f"nature_remo_climate_{appliance['appliance_id']}"
-            self._attr_name = appliance["name"]
+            self._attr_name = entity_name_without_device_prefix(
+                appliance.get("device", {}).get("name"), appliance["name"]
+            )
             self._coordinator = coordinator
             self._appliance = appliance
             self._device = device

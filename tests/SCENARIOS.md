@@ -12,7 +12,7 @@ a service result, a repair issue, or a registry entity_id.
 
 | Story | Given | When | Then (oracle) | Coverage | Test |
 |---|---|---|---|---|---|
-| Add a Nature account | Valid token, one Remo with Living AC, sensors, a light, a TV, a meter | User pastes the token in the config flow | Config entry is created; climate is `cool` at 24 °C; living temperature is `22.5`; friendly names include the device name | happy | `test_user_adds_account_and_sees_climate_and_sensors` |
+| Add a Nature account | Valid token, one Remo with Living AC, sensors, a light, a TV, a meter | User pastes the token in the config flow | Config entry is created; climate is `cool` at 24 °C; living temperature is `22.5`; friendly names are `Living AC` and `Living Temperature` (not `Living Living AC`) | happy | `test_user_adds_account_and_sees_climate_and_sensors`, `test_friendly_names_do_not_repeat_the_device_name` |
 | Rejected token | Cloud `GET /1/users/me` returns 401 | User pastes a bad token | Flow stays on the form with an error; no config entry is created | negative | `test_rejected_token_does_not_create_entry` |
 | Change the AC mode | Integration loaded, Living AC is cool | User calls `climate.set_hvac_mode` → heat | Cloud `POST .../aircon_settings` is sent; climate state is `heat` | happy | `test_set_hvac_mode_posts_aircon_settings_and_updates_state` |
 | Cloud goes down | Sensors were reporting 22.5 °C | Cloud TCP fails on the next poll (`homeassistant.update_entity`) | Temperature state is `unavailable` | state | `test_cloud_down_makes_sensors_unavailable_then_recovery` |
@@ -23,24 +23,24 @@ a service result, a repair issue, or a registry entity_id.
 | 429 recovery | Repair issue is open | The next poll succeeds | The repair issue is gone; sensors are available again | state | same test |
 | New appliance, no reload | Only Living AC exists | The Nature app adds Quiet AC; the next poll runs | `climate` for unique id `nature_remo_climate_ac2` appears; existing unique ids are unchanged; a second poll does not duplicate it | happy / state | `test_new_aircon_appears_after_cloud_refresh` |
 | Custom entity ids survive | Registry already has `climate.bottom_reeme_nature_remo_living_room_fujitsu` (and a few siblings) keyed by the frozen unique ids | The integration is set up after `has-entity-name` | Those entity_ids and unique_ids are unchanged; states exist under the custom ids | regression | `test_existing_entity_ids_and_unique_ids_are_unchanged` |
+| Set temperature, fan, and swing | Living AC is cool at 24 °C | User calls `climate.set_temperature` 22, `set_fan_mode` 2, `set_swing_mode` swing | Cloud `aircon_settings` POSTs carry those values; climate attributes match | happy | `test_set_temperature_fan_and_swing_via_services` |
+| Light on/off and light mode | Ceiling light is available | User calls `light.turn_on`, `light.turn_off`, then `nature_remo.send_light_mode` night | Light state follows the service; cloud `POST .../light` is sent (night uses button=night) | happy | `test_light_turn_on_off_and_send_light_mode` |
+| Remote learned signal | TV remote has an `on` signal | User calls `remote.send_command` `on` | Cloud `POST .../signals/s1/send`; remote state is `on` | happy | `test_remote_send_command_posts_signal_and_rejects_unknown` |
+| Unknown remote button | TV remote is loaded | User sends a command the Remo does not have | The service raises; no additional success state change is required | negative | same test |
+| Oshirase toggle | Living AC uses Fujitsu local IR | User turns the oshirase switch on, then off | Switch state is `on`/`off`; climate attribute `oshirase` matches | happy | `test_oshirase_switch_toggles_climate_flag` |
+| Local IR success | Living AC uses local IR; `POST /messages` returns 200 | User calls `climate.set_hvac_mode` → heat | A local POST is sent; no cloud `aircon_settings` POST; state is `heat`; `last_command_path` is `local` | happy / state | `test_local_ir_success_does_not_call_cloud` |
+| Token revoked after setup | Integration is loaded | The next poll returns HTTP 401 | A reauth flow opens; pasting a new token for the same account restores entities | state / negative | `test_token_revoked_after_setup_starts_reauth` |
+| Physical remote press | Living AC uses local poll; GET /messages first returns a cool frame, then a heat frame | Time advances by the local poll interval twice | The first frame is ignored as a baseline; after the second, climate is `heat` at 22 °C and `last_command_path` is `remote_ir` | state | `test_physical_remote_press_updates_climate_after_baseline` |
+| Local on-from-off | Living AC uses local IR and is off | User sets heat | The posted IR frame has the power-on bit; climate is `heat` | happy | `test_local_turn_on_from_off_sets_power_on_bit` |
+| Local set temperature with mode | Living AC uses local IR | User calls `climate.set_temperature` 22 with `hvac_mode` heat | Climate is `heat` at 22 °C; `last_command_path` is `local` | happy | `test_local_set_temperature_can_include_hvac_mode` |
+| Stale Remo removal | Living and Bedroom Remos are on the account, then Bedroom disappears from the cloud | User removes Bedroom from the device registry; tries to remove Living while it is still live | Bedroom is removed; Living is rejected and stays | state / negative | `test_stale_remo_can_be_removed_live_remo_cannot` |
 | Discover a new Remo | Zeroconf `_remo._tcp` on the LAN, no entry yet | HA starts a zeroconf flow; user confirms with a token | A config entry is created | happy | `test_discovery_new_device_confirm_creates_entry` |
 | Discover an already-configured Remo | Entry exists, Remo already in the device registry | The same Remo is seen at a new IP | The stored IP is updated in place (no second entry) | state | `test_discovery_updates_existing_host` / `test_discovery_updates_live_local_client` |
 | Abort duplicate account | An entry for this Nature account already exists | Zeroconf confirm is completed with the same token | Flow aborts as already configured | negative | `test_discovery.py` |
 
 ## Gaps (not automated yet)
 
-These stories are real, but they are not driven end-to-end through the public
-surface in this matrix. Unit tests may cover pieces of them.
-
-- **Set temperature / fan / swing** via `climate.set_temperature` and related services (unit-tested on the entity, not via `hass.services`).
-- **Light on/off and `nature_remo.send_light_mode`** through the service registry with recorded `POST .../light` payloads.
-- **Remote button press** (`remote.send_command` / learned signal) through the service registry.
-- **Oshirase toggle** (`switch.turn_on` / `turn_off`) when local Fujitsu protocol is enabled.
-- **Local IR success path**: `POST /messages` returns 2xx, `last_command_path` is `local`, no cloud POST.
-- **Physical remote press**: local poller `GET /messages` returns a new Fujitsu frame, climate state follows it.
-- **Token revoked after setup**: next poll is 401, HA shows the reconfigure / re-auth prompt.
 - **Reconfigure with a token from a different Nature account** is rejected (covered by config-flow unit tests, not this matrix).
-- **Stale device removal** from the device registry UI after the Remo leaves the account.
 - **LAN mDNS confirmation**: `avahi-browse -r -t _remo._tcp` on the Home Assistant LAN found no Remo on 2026-11-13 or 2026-11-26 (likely another subnet). Discovery code is still tested with a fake zeroconf advertisement.
 - **Illuminance scale / missing motion `created_at` / unknown smart-meter EPC**: coordinator unit tests, not user-visible oracles in this file.
 - **entity-disabled-by-default for last-motion**: not implemented; needs Evan's OK. No scenario until then.
@@ -52,12 +52,20 @@ missing row that should have been here).
 ## Mutation testing notes
 
 A scoped mutmut run (venv-only, `setup.cfg`) targeted `climate.py`, `api.py`, and
-`local_api.py`. Most survivors are equivalent (log wording, timeout 15 vs 16,
-`//` vs `/` on status codes, exception message text). A few real contract
-holes were closed with tests that fail on the mutant and pass on the original:
+`local_api.py`. After earlier contract tests, that run was 1492 mutants, 788
+caught, 704 survived (~52.8%).
+
+A random sample of 60 of those 704 (seed 20261126; 41 climate / 14 api /
+5 local_api) is classified in `docs/mutmut-survivor-sample-20261126.md`:
+19 real (31.7%), 28 equivalent, 13 out of contract. Extrapolated real-gap
+rate among the 704 is ~223 (rough 95% CI 148–310). This round closes all 19
+sampled real gaps with contract tests (service payload keys, local power-on,
+physical-remote baseline + hold vs cloud, milli-kWh meter unit, fan sort
+order, restore fan_mode, hvac_modes includes auto). Equivalent and
+out-of-contract survivors are left on purpose.
+
+Earlier closes still apply:
 
 - `GET /messages` must use the Remo URL and `X-Requested-With`; HTTP 204 is
   "no signal" and must not parse a body.
 - `GET /1/users/me` must send `Authorization: Bearer <token>` to the users/me URL.
-
-Remaining survivors were left on purpose; do not add tests just to raise the score.

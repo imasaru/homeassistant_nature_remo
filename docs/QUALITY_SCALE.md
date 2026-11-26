@@ -6,7 +6,7 @@ The machine-readable version is `custom_components/nature_remo/quality_scale.yam
 
 **Honest tier today: below Bronze**, only because `brands` is still open. All other Bronze rules and all Silver rules are done (coverage target remains the Gold 95% bar). Gold still has `entity-disabled-by-default` open (last-motion needs a product decision).
 
-Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names now follow has-entity-name: `{device} {entity}` (for example Living AC becomes `Living Living AC`).
+Entity unique ids are unchanged on purpose, so the renamed `bottom_reeme_*` entity ids keep working. Friendly names follow has-entity-name: `{device} {entity}`, with a leading device-name prefix stripped from appliance nicknames (Living + Living AC → `Living AC`, not `Living Living AC`).
 
 ## Bronze (18 done, 1 todo, 2 exempt)
 

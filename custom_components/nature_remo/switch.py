@@ -14,6 +14,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -82,10 +83,27 @@ class OshiraseSwitch(NatureRemoBaseEntity, SwitchEntity, RestoreEntity):
         self._store[self._appliance_id] = last is not None and last.state == STATE_ON
         self.async_write_ha_state()
 
+    def _async_write_climate_state(self) -> None:
+        """Refresh the sibling climate entity so its oshirase attribute updates."""
+        hass = self.hass
+        if getattr(hass, "data", None) is None:
+            return
+        climate_id = er.async_get(hass).async_get_entity_id(
+            "climate", DOMAIN, f"nature_remo_climate_{self._appliance_id}"
+        )
+        if not climate_id:
+            return
+        component = hass.data.get("climate")
+        entity = component.get_entity(climate_id) if component is not None else None
+        if entity is not None:
+            entity.async_write_ha_state()
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._store[self._appliance_id] = True
         self.async_write_ha_state()
+        self._async_write_climate_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         self._store[self._appliance_id] = False
         self.async_write_ha_state()
+        self._async_write_climate_state()

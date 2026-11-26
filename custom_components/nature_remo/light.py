@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import NatureRemoAPI, NatureRemoAuthError, NatureRemoConnectionError
 from .coordinator import NatureRemoCoordinator
 from .const import DOMAIN
-from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities
+from .entity import NatureRemoBaseEntity, async_setup_dynamic_entities, entity_name_without_device_prefix
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1  # one cloud command at a time per platform
@@ -85,7 +85,9 @@ class NatureRemoLight(NatureRemoBaseEntity, LightEntity):
     ) -> None:
         """ライトエンティティの初期設定を行う. / Initialize the light entity."""
         self._attr_unique_id = f"nature_remo_light_{appliance['appliance_id']}"
-        self._attr_name = appliance["name"]
+        self._attr_name = entity_name_without_device_prefix(
+            (appliance.get("device") or {}).get("name"), appliance["name"]
+        )
         self._coordinator = coordinator  # コーディネーターを使う
         self._appliance = appliance
         self._device = device

@@ -290,3 +290,18 @@ def test_parse_smart_meter_unit_table_and_bad_values() -> None:
     # unknown unit falls back to 1; missing list is zeros
     empty = api.parse_smart_meter_properties([])
     assert empty == {"buy_power": 0, "sold_power": 0, "instant_power": 0}
+
+
+def test_parse_smart_meter_milli_unit_scale() -> None:
+    """EPC 225 value 0x03 means 0.001 kWh per raw count."""
+    api = NatureRemoAPI("tok")
+    parsed = api.parse_smart_meter_properties(
+        [
+            {"epc": "211", "val": "1"},
+            {"epc": "225", "val": "3"},
+            {"epc": "224", "val": "5000"},
+            {"epc": "227", "val": "2000"},
+        ]
+    )
+    assert parsed["buy_power"] == pytest.approx(5.0)
+    assert parsed["sold_power"] == pytest.approx(2.0)

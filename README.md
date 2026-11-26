@@ -297,7 +297,7 @@ data:
 - New appliances added in the Nature app appear on the next poll; a reload is not required.
 - Zeroconf discovery (`_remo._tcp`) fills in a Remo's LAN address when the device advertises on the same network as Home Assistant. If it does not appear, enter the IP under *Configure*.
 - Illuminance is Nature's relative 0–200 scale, not lux.
-- Default friendly names are `{device} {entity}` (for example `Living Living AC`). Existing entity ids, including custom `bottom_reeme_*` ids, do not change.
+- Default friendly names are `{device} {entity}`. A leading device-name prefix is stripped from appliance nicknames, so a Remo named Living and an AC named Living AC show as `Living AC`, not `Living Living AC`. Existing entity ids, including custom `bottom_reeme_*` ids, do not change.
 
 ## Troubleshooting
 

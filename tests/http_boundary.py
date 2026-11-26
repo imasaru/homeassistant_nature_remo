@@ -73,6 +73,14 @@ def appliance(
     return data
 
 
+DEVICE_BEDROOM = {
+    "id": "dev2",
+    "name": "Bedroom",
+    "firmware_version": "Remo/1.0.0",
+    "newest_events": {"te": {"val": 20.0}},
+}
+
+
 DEFAULT_APPLIANCES = [
     appliance("ac1", "AC", "Living AC", signals=[{"name": "on", "id": "s-on"}]),
     appliance("li1", "LIGHT", "Ceiling", signals=[{"name": "off", "id": "s-off"}]),
@@ -137,6 +145,7 @@ class NatureHTTP:
         self.cloud_get_status: int = 200
         self.cloud_post_status: int = 200
         self.local_post_status: int = 200
+        self.local_get_body: dict[str, Any] | None = None
         self.cloud_down: bool = False
         self.rate_limit_headers: dict[str, str] = {
             "X-Rate-Limit-Limit": "30",
@@ -165,12 +174,16 @@ class NatureHTTP:
             return FakeResponse(self.cloud_post_status, settings, self._headers())
         if method == "POST" and url.endswith("/light"):
             return FakeResponse(self.cloud_post_status, {"button": "on"}, self._headers())
+        if method == "POST" and "/signals/" in url and url.rstrip("/").endswith("/send"):
+            return FakeResponse(self.cloud_post_status, {}, self._headers())
         if method == "POST" and url.rstrip("/").endswith("/messages"):
             if self.local_post_status // 100 != 2:
                 return FakeResponse(self.local_post_status, text="local failed")
             return FakeResponse(self.local_post_status, {})
         if method == "GET" and url.rstrip("/").endswith("/messages"):
-            return FakeResponse(204)
+            if self.local_get_body is None:
+                return FakeResponse(204)
+            return FakeResponse(200, self.local_get_body)
         return FakeResponse(404, text=f"unmocked {method} {url}")
 
     def _headers(self) -> dict[str, str]:
