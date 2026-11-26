@@ -1056,3 +1056,116 @@ async def test_local_ir_accepts_any_2xx_and_normalizes_host_slash(
     assert state.state == "heat"
     assert state.attributes.get("last_command_path") == "local"
     assert not any("/aircon_settings" in str(url) for url, _d, _j in http.posts)
+
+
+
+def _cloud_aircon_payloads(http: NatureHTTP) -> list[dict]:
+    return [
+        data
+        for url, data, _j in http.posts
+        if "/aircon_settings" in str(url) and isinstance(data, dict)
+    ]
+
+
+async def test_fan_2_is_carried_on_local_ir_not_as_auto(hass: HomeAssistant) -> None:
+    """A user who sets fan 2 must not have the AC receive Fujitsu auto."""
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 200
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_fan_mode",
+            {"entity_id": climate_id, "fan_mode": "2"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("fan_mode") == "2"
+    decoded = _last_local_signal(http)
+    assert decoded.fan != "auto", (
+        "setting fan 2 must not encode the Fujitsu auto fan flag; "
+        f"got fan={decoded.fan!r}"
+    )
+    assert decoded.fan in ("low", "med_low", "medium", "high")
+
+
+async def test_local_fallback_fan_and_swing_never_post_none(
+    hass: HomeAssistant,
+) -> None:
+    """If local IR fails, the cloud fallback must send the fan and swing the user set, never None."""
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    http.local_post_status = 500
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_fan_mode",
+            {"entity_id": climate_id, "fan_mode": "2"},
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "climate",
+            "set_swing_mode",
+            {"entity_id": climate_id, "swing_mode": "swing"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    payloads = _cloud_aircon_payloads(http)
+    assert payloads, "expected a cloud fallback POST"
+    for payload in payloads:
+        none_keys = [key for key, value in payload.items() if value is None]
+        assert none_keys == [], f"cloud payload leaked None for {none_keys}: {payload}"
+    assert any(p.get("air_volume") == "2" for p in payloads)
+    assert any(p.get("air_direction") == "swing" for p in payloads)
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("fan_mode") == "2"
+    assert state.attributes.get("swing_mode") == "swing"
+    assert state.attributes.get("last_command_path") == "cloud"
+
+
+
+async def test_physical_remote_medium_fan_shows_as_2(hass: HomeAssistant) -> None:
+    """A physical-remote frame at Fujitsu medium must show as fan 2, not auto."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.nature_remo.const import LOCAL_POLL_INTERVAL
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http, poll=True)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    baseline = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_COOL, temperature=24.0, fan="auto")
+    )
+    pressed = fujitsu.build_signal(
+        fujitsu.FujitsuState(
+            mode=fujitsu.MODE_COOL, temperature=24.0, fan="medium"
+        )
+    )
+    http.local_get_body = baseline
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL + 1)
+        )
+        await hass.async_block_till_done()
+    http.local_get_body = pressed
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL * 2 + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("fan_mode") == "2"
+    assert state.attributes.get("last_command_path") == "remote_ir"
