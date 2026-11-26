@@ -1169,3 +1169,157 @@ async def test_physical_remote_medium_fan_shows_as_2(hass: HomeAssistant) -> Non
     assert state is not None
     assert state.attributes.get("fan_mode") == "2"
     assert state.attributes.get("last_command_path") == "remote_ir"
+
+
+
+async def test_physical_remote_baseline_frame_is_not_applied_as_press(
+    hass: HomeAssistant,
+) -> None:
+    """The first local poll is only a baseline: a heat frame must not flip a cool AC."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.nature_remo.const import LOCAL_POLL_INTERVAL
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http, poll=True)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    # First /messages frame differs from the initial cloud cool state.
+    http.local_get_body = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_HEAT, temperature=24.0)
+    )
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "cool"
+    assert state.attributes.get("temperature") == 24.0
+    assert state.attributes.get("last_command_path") != "remote_ir"
+
+    # A later, different frame is a real physical-remote press.
+    http.local_get_body = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_HEAT, temperature=22.0)
+    )
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL * 2 + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("temperature") == 22.0
+    assert state.attributes.get("last_command_path") == "remote_ir"
+
+
+async def test_physical_remote_auto_fan_shows_as_auto(hass: HomeAssistant) -> None:
+    """A physical-remote frame at Fujitsu auto must show fan_mode auto, not the first named level."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.nature_remo.const import LOCAL_POLL_INTERVAL
+    from custom_components.nature_remo.ir import fujitsu_arrff2j as fujitsu
+
+    http = NatureHTTP()
+    entry = await _setup_loaded(hass, http)
+    await _enable_local_fujitsu(hass, entry, http, poll=True)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    # Baseline is a *different* frame (medium fan) so the auto frame is actually applied.
+    baseline = fujitsu.build_signal(
+        fujitsu.FujitsuState(
+            mode=fujitsu.MODE_COOL, temperature=24.0, fan="medium"
+        )
+    )
+    pressed = fujitsu.build_signal(
+        fujitsu.FujitsuState(mode=fujitsu.MODE_COOL, temperature=24.0, fan="auto")
+    )
+    http.local_get_body = baseline
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("fan_mode") == "auto"
+    assert state.attributes.get("last_command_path") != "remote_ir"
+
+    http.local_get_body = pressed
+    with install_session(http):
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=LOCAL_POLL_INTERVAL * 2 + 1)
+        )
+        await hass.async_block_till_done()
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.attributes.get("fan_mode") == "auto"
+    assert state.attributes.get("last_command_path") == "remote_ir"
+
+
+async def test_cloud_set_hvac_mode_keeps_swing_from_response_dir(
+    hass: HomeAssistant,
+) -> None:
+    """After a cloud set_hvac_mode, swing_mode must come from the response dir, not default to auto."""
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    payloads = _cloud_aircon_payloads(http)
+    assert payloads, "expected a cloud aircon_settings POST"
+    assert any(p.get("operation_mode") == "warm" for p in payloads)
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    # Fixture returns dir=still when the request has no air_direction.
+    assert state.attributes.get("swing_mode") == "still"
+
+
+async def test_cloud_set_temperature_only_preserves_operation_mode(
+    hass: HomeAssistant,
+) -> None:
+    """A cloud temperature-only send must carry the current operation_mode on the wire."""
+    http = NatureHTTP()
+    await _setup_loaded(hass, http)
+    climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
+    with install_session(http):
+        await hass.services.async_call(
+            "climate",
+            "set_hvac_mode",
+            {"entity_id": climate_id, "hvac_mode": "heat"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        http.posts.clear()
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {"entity_id": climate_id, "temperature": 22},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    payloads = _cloud_aircon_payloads(http)
+    assert payloads, "expected a cloud temperature POST"
+    assert any(p.get("operation_mode") == "warm" for p in payloads)
+    assert any(
+        p.get("temperature") in ("22", 22, "22.0") for p in payloads
+    )
+    state = hass.states.get(climate_id)
+    assert state is not None
+    assert state.state == "heat"
+    assert state.attributes.get("temperature") == 22
