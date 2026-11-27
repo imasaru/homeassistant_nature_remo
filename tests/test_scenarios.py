@@ -273,7 +273,7 @@ async def _remove_device_via_ui(
     assert device is not None
     if not await component.async_remove_config_entry_device(hass, entry, device):
         return False
-    registry.async_update_device(device_id, remove_config_entry_id=entry.entry_id)
+    registry.async_remove_device(device_id)
     return True
 
 

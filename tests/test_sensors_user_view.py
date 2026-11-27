@@ -15,6 +15,8 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_registry import async_entries_for_config_entry
 
 from custom_components.nature_remo.const import DOMAIN
 
@@ -33,10 +35,15 @@ def _remo(device_id: str, name: str, events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _device(hass: HomeAssistant, device_id: str) -> dr.DeviceEntry:
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, device_id)})
-    assert device is not None
-    return device
+def _device(hass: HomeAssistant, device_id: str, config_entry_id: str) -> dr.DeviceEntry:
+    # Find device via entity registry since devices may be cleaned up during migration
+    er_reg = er.async_get(hass)
+    for reg_entry in async_entries_for_config_entry(er_reg, config_entry_id):
+        if device_id in reg_entry.unique_id:
+            device = dr.async_get(hass).async_get(reg_entry.device_id)
+            if device:
+                return device
+    raise AssertionError(f"Device {device_id} not found in entity registry")
 
 
 @pytest.mark.parametrize(
@@ -52,9 +59,9 @@ async def test_remo_without_appliances_is_its_own_named_device(
 ) -> None:
     http = NatureHTTP()
     http.devices.append(_remo("dev7", "Study", events))
-    await _setup_loaded(hass, http)
+    entry = await _setup_loaded(hass, http)
 
-    device = _device(hass, "dev7")
+    device = _device(hass, "dev7", entry.entry_id)
     assert device.name == "Study"
     assert device.manufacturer == "Nature"
     assert device.model == "Remo-mini/dev7"
