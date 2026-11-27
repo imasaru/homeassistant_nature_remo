@@ -89,3 +89,50 @@ async def test_existing_entity_ids_and_unique_ids_are_unchanged(
             # Pre-created last-motion stays enabled; only a fresh row is disabled.
             assert row.disabled is False
             assert row.disabled_by is None
+
+
+async def test_motion_sensor_migration_removes_old_registry_entry(
+    hass: HomeAssistant,
+) -> None:
+    """Old motion sensor registry entries are removed so the binary_sensor
+    platform can recreate them with the correct domain."""
+    from custom_components.nature_remo import _async_migrate_motion_entity_domain
+    from custom_components.nature_remo.const import DOMAIN
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="user-456", data={CONF_API_KEY: "tok"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+
+    # Pre-create a sensor registry entry for the motion sensor
+    # (simulating what existed before the migration).
+    motion_row = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "dev1_motion",
+        suggested_object_id="dev1_motion",
+        config_entry=entry,
+    )
+    assert motion_row.domain == "sensor"
+    assert motion_row.unique_id == "dev1_motion"
+
+    # Pre-create a non-motion sensor entry (should NOT be removed).
+    last_motion_row = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        "dev1_last_motion",
+        suggested_object_id="dev1_last_motion",
+        config_entry=entry,
+    )
+    assert last_motion_row.domain == "sensor"
+    assert last_motion_row.unique_id == "dev1_last_motion"
+
+    # Run the migration function directly.
+    _async_migrate_motion_entity_domain(hass, entry)
+
+    # The old sensor registry entry must be gone.
+    old_row = registry.async_get("sensor.dev1_motion")
+    assert old_row is None, "Old sensor registry entry should be removed"
+
+    # The last-motion sensor (non-motion) must still exist.
+    last_motion_row = registry.async_get("sensor.dev1_last_motion")
+    assert last_motion_row is not None

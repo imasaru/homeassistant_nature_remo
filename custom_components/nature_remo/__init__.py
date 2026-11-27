@@ -61,9 +61,9 @@ def _async_migrate_motion_entity_domain(
 
     The motion binary sensor was always implemented as BinarySensorEntity, but
     the entity registry may have registered it as "sensor" for existing users
-    who set up the integration before the migration date.  We rename those
-    registry entries so the domain changes but the entity_id and unique_id
-    stay the same.
+    who set up the integration before the migration date.  We remove those
+    registry entries so the platform will recreate them as binary_sensor on
+    the next setup, preserving unique_id and entity_id.
     """
     registry = er.async_get(hass)
     for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
@@ -71,12 +71,13 @@ def _async_migrate_motion_entity_domain(
             reg_entry.domain == "sensor"
             and reg_entry.platform == DOMAIN
             and "motion" in reg_entry.unique_id
+            and "last_motion" not in reg_entry.unique_id
         ):
             _LOGGER.info(
-                "Migrating motion entity %s from sensor to binary_sensor",
+                "Removing motion sensor %s for binary_sensor migration",
                 reg_entry.entity_id,
             )
-            registry.async_update_entity(reg_entry.entity_id, new_domain="binary_sensor")
+            registry.async_remove(reg_entry.entity_id)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
