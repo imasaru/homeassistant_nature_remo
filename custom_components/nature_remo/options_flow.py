@@ -47,7 +47,8 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         def _t(key: str) -> str:
-            return translations.get(key, key)
+            full_key = f"component.{DOMAIN}.options.{key}"
+            return translations.get(full_key, key)
 
         def _shown_name(device: Any) -> str:
             return str(device.name_by_user or device.name or "Unknown Device")
@@ -103,7 +104,7 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             # デバイスごとのIPアドレス設定
             # IP address setting per device (using HA internal ID as before)
             ip_key = device.id  # IPアドレスはHA内部IDのままでよい
-            ip_label = _t(f"step.init.data.ip_{nature_remo_device_id}").replace(
+            ip_label = _t("step.init.data.ip_{device_id}").replace(
                 "{device_name}", name
             )
             label_key_map[ip_label] = ip_key
@@ -117,7 +118,7 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             # デバイスごとの外部温度センサー
             # External temperature sensor per device
             ext_temp_key = f"external_temperature_{nature_remo_device_id}"  # [案B] Nature Remo device IDを使用
-            ext_temp_label = _t(f"step.init.data.ext_temp_{nature_remo_device_id}").replace(
+            ext_temp_label = _t("step.init.data.ext_temp_{device_id}").replace(
                 "{device_name}", name
             )
             label_key_map[ext_temp_label] = ext_temp_key
@@ -137,7 +138,7 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             # デバイスごとの外部湿度センサー
             # External humidity sensor per device
             ext_humidity_key = f"external_humidity_{nature_remo_device_id}"  # [案B] Nature Remo device IDを使用
-            ext_humidity_label = _t(f"step.init.data.ext_humidity_{nature_remo_device_id}").replace(
+            ext_humidity_label = _t("step.init.data.ext_humidity_{device_id}").replace(
                 "{device_name}", name
             )
             label_key_map[ext_humidity_label] = ext_humidity_key
@@ -157,7 +158,7 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
             # [local-api] デバイスごとのローカル受信ポーリング（既定OFF）
             # Per Remo device: poll GET /messages to pick up physical remote presses (default off)
             poll_key = OPT_LOCAL_POLL.format(device_id=nature_remo_device_id)
-            poll_label = _t(f"step.init.data.local_poll_{nature_remo_device_id}").replace(
+            poll_label = _t("step.init.data.local_poll_{device_id}").replace(
                 "{device_name}", name
             )
             label_key_map[poll_label] = poll_key
@@ -173,7 +174,7 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
         for appliance_id, appliance in aircons.items():
             ac_name = appliance.get("name", appliance_id)
             proto_key = OPT_LOCAL_PROTOCOL.format(appliance_id=appliance_id)
-            proto_label = _t(f"step.init.data.local_protocol_{appliance_id}").replace(
+            proto_label = _t("step.init.data.local_protocol_{appliance_id}").replace(
                 "{appliance_name}", ac_name
             )
             label_key_map[proto_label] = proto_key

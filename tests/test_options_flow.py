@@ -29,19 +29,19 @@ from .test_scenarios import _setup_loaded
 
 EN = {
     "interval": "Update Interval (seconds)",
-    "ip": "Living : IP Address",
-    "temp": "Living : External Temperature Sensor",
-    "humidity": "Living : External Humidity Sensor",
-    "poll": "Living : Detect remote presses via local API (poll /messages)",
-    "proto": "Nature Remo Living AC : Local IR protocol (none = cloud)",
+    "ip": "Living: IP Address",
+    "temp": "Living: External Temperature Sensor",
+    "humidity": "Living: External Humidity Sensor",
+    "poll": "Living: Detect remote presses via local API (poll /messages)",
+    "proto": "Nature Remo Living AC: Local IR protocol (none = cloud)",
 }
 JA = {
     "interval": "更新間隔（秒）",
-    "ip": "Living ：IPアドレス",
-    "temp": "Living ：外部温度センサー",
-    "humidity": "Living ：外部湿度センサー",
-    "poll": "Living ：ローカルAPIでリモコン操作を検知（/messagesをポーリング）",
-    "proto": "Nature Remo Living AC ：ローカルIRプロトコル（none=クラウド）",
+    "ip": "Living：IPアドレス",
+    "temp": "Living：外部温度センサー",
+    "humidity": "Living：外部湿度センサー",
+    "poll": "Living：ローカルAPIでリモコン操作を検知（/messagesをポーリング）",
+    "proto": "Nature Remo Living AC：ローカルIRプロトコル（none=クラウド）",
 }
 
 
@@ -275,7 +275,7 @@ async def test_renamed_remo_uses_the_users_name(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
-    assert "Den : IP Address" in _fields(result)
+    assert "Den: IP Address" in _fields(result)
     assert EN["ip"] not in _fields(result)
 
 
@@ -305,7 +305,7 @@ async def test_two_remos_with_the_same_name_each_get_their_own_fields(
     result = await hass.config_entries.options.async_init(entry.entry_id)
     ip_labels = sorted(label for label in _fields(result) if label.endswith("IP Address"))
     assert len(ip_labels) == 2
-    assert ip_labels == ["Remo mini (111111) : IP Address", "Remo mini (222222) : IP Address"]
+    assert ip_labels == ["Remo mini (111111): IP Address", "Remo mini (222222): IP Address"]
 
     await hass.config_entries.options.async_configure(
         result["flow_id"],
