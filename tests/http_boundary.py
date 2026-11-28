@@ -239,10 +239,47 @@ def patch_clientsession(http: NatureHTTP) -> patch:
     raise RuntimeError("use install_session()")
 
 
-def install_session(http: NatureHTTP):
-    """Context manager that fakes the HTTP session at the integration boundary."""
+# The fake the *next* ``async_get_clientsession`` call returns. ``install_session``
+# sets it and leaves it set: a config-entry reload kicked off inside the block
+# (options update listener, ``async_update_entry``) runs after the block has
+# exited and must still reach the fake, never a real aiohttp session / DNS.
+_current: NatureHTTP | None = None
+
+
+def _current_session(*_args: Any, **_kwargs: Any) -> FakeSession:
+    global _current
+    if _current is None:
+        _current = NatureHTTP()
+        _current.cloud_down = True  # nothing was installed: behave as offline
+    return _current.session()
+
+
+def reset_session() -> None:
+    global _current
+    _current = None
+
+
+def patch_clientsession_for_test():
+    """Patch every integration import for the whole test (see conftest)."""
     from contextlib import ExitStack
 
+    reset_session()
+    stack = ExitStack()
+    for target in SESSION_PATCH_TARGETS:
+        stack.enter_context(patch(target, _current_session))
+    return stack
+
+
+def install_session(http: NatureHTTP):
+    """Context manager that fakes the HTTP session at the integration boundary.
+
+    ``http`` stays the active fake until the test ends (or another
+    ``install_session`` replaces it), even after the ``with`` block exits.
+    """
+    from contextlib import ExitStack
+
+    global _current
+    _current = http
     session = http.session()
 
     def _get_session(*_args: Any, **_kwargs: Any) -> FakeSession:
