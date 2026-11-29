@@ -107,8 +107,8 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
     @property
     def _full_name(self) -> str:
         """Return the full remote name: device name + nickname, avoiding duplication."""
-        device_name = (self._remote_info.get("device") or {}).get("name", "")
-        nickname = self._remote_info.get("name", "")
+        device_name = str((self._remote_info.get("device") or {}).get("name") or "")
+        nickname = str(self._remote_info.get("name") or "")
         if not device_name:
             return nickname
         if nickname.startswith(device_name + " "):
