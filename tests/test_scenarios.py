@@ -1451,7 +1451,7 @@ async def test_last_motion_disabled_by_default_fresh_setup(
     assert temp_state is not None
     assert temp_state.state == "22.5"
 
-    motion_id = _entity_id(hass, "sensor", "dev1_motion")
+    motion_id = _entity_id(hass, "binary_sensor", "dev1_motion")
     motion = registry.async_get(motion_id)
     assert motion is not None and motion.disabled is False
     assert motion.disabled_by is None

@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
-from homeassistant.components.binary_sensor import (
-    BinarySensorDeviceClass,
-    BinarySensorEntity,
-)
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -79,7 +75,7 @@ async def async_setup_entry(
     known: set[str] = set()
 
     def _add_new() -> None:
-        new: list[SensorEntity | BinarySensorEntity] = []
+        new: list[SensorEntity] = []
         for appliance_id, data in coordinator.smart_meters.items():
             for key, desc in SENSOR_TYPES.items():
                 if key not in data:
@@ -121,20 +117,13 @@ async def async_setup_entry(
                     )
                 )
         for device_id, data in coordinator.motion_sensors.items():
-            device = {
-                "device_id": data["device_id"],
-                "name": data["name"],
-                "firmware_version": data["firmware_version"],
-            }
-            if f"{device_id}_motion" not in known:
-                known.add(f"{device_id}_motion")
-                new.append(
-                    NatureRemoMotionBinarySensor(
-                        coordinator, device_id, data["name"], device
-                    )
-                )
             if f"{device_id}_last_motion" not in known:
                 known.add(f"{device_id}_last_motion")
+                device = {
+                    "device_id": data["device_id"],
+                    "name": data["name"],
+                    "firmware_version": data["firmware_version"],
+                }
                 new.append(
                     NatureRemoMotionTimeSensor(
                         coordinator, device_id, data["name"], device
@@ -234,39 +223,3 @@ class NatureRemoMotionTimeSensor(NatureRemoCoordinatorEntity, SensorEntity):
         if isinstance(last, datetime):
             return last
         return None
-
-
-class NatureRemoMotionBinarySensor(
-    NatureRemoCoordinatorEntity, BinarySensorEntity
-):
-    def __init__(
-        self,
-        coordinator: NatureRemoCoordinator,
-        device_id: str,
-        name: str,
-        device: dict[str, Any],
-    ) -> None:
-        """
-        モーション検出センサーの初期化
-        Initialize the binary motion sensor entity.
-        """
-        super().__init__(coordinator)
-        self._device = device
-        self._device_id = device_id
-        self._attr_unique_id = f"{device_id}_motion"
-        self._attr_name = "Motion"
-        self._attr_translation_key = "motion"
-        self._attr_device_class = BinarySensorDeviceClass.MOTION
-
-    @property
-    def is_on(self) -> bool:
-        """
-        最後にモーション検出してから5分以内の場合は「ON」を返す
-        Return True if motion was detected within the last 5 minutes.
-        """
-        motion = self.coordinator.motion_sensors.get(self._device_id)
-        last = motion.get("last_motion") if motion else None
-        if isinstance(last, datetime):
-            now = datetime.now(UTC)
-            return (now - last) < timedelta(minutes=5)
-        return False

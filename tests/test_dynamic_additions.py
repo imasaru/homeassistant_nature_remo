@@ -38,7 +38,7 @@ async def test_remo_added_later_gets_its_readings_and_motion(hass: HomeAssistant
     await _poll(hass, entry, http)
 
     assert _has(hass, "sensor", "nature_remo_sensor_dev7_te")
-    assert _has(hass, "sensor", "dev7_motion")
+    assert _has(hass, "binary_sensor", "dev7_motion")
     assert _has(hass, "sensor", "dev7_last_motion")
     assert _has(hass, "sensor", "nature_remo_sensor_dev1_te")
 

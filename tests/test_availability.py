@@ -24,9 +24,11 @@ from custom_components.nature_remo.const import DOMAIN
 from custom_components.nature_remo.coordinator import NatureRemoCoordinator
 from custom_components.nature_remo.light import NatureRemoLight
 from custom_components.nature_remo.remote import NatureRemoRemoteEntity
+from custom_components.nature_remo.binary_sensor import (
+    NatureRemoMotionBinarySensor,
+)
 from custom_components.nature_remo.sensor import (
     SENSOR_TYPES,
-    NatureRemoMotionBinarySensor,
     NatureRemoMotionTimeSensor,
     NatureRemoSensor,
 )

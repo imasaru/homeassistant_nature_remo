@@ -22,8 +22,8 @@ EXPECTED_UNIQUE_IDS = {
     ("sensor", "nature_remo_sensor_dev1_te"),
     ("sensor", "nature_remo_sensor_dev1_hu"),
     ("sensor", "nature_remo_sensor_dev1_il"),
+    ("binary_sensor", "dev1_motion"),
     ("sensor", "dev1_last_motion"),
-    ("sensor", "dev1_motion"),
     ("sensor", "nature_remo_sensor_sm1_buy_power"),
     ("sensor", "nature_remo_sensor_sm1_sold_power"),
     ("sensor", "nature_remo_sensor_sm1_current_power"),
@@ -34,7 +34,7 @@ CUSTOM_ENTITY_IDS = {
     ("climate", "nature_remo_climate_ac1"): "climate.bottom_reeme_nature_remo_living_room_fujitsu",
     ("light", "nature_remo_light_li1"): "light.bottom_reeme_ceiling",
     ("sensor", "nature_remo_sensor_dev1_te"): "sensor.bottom_reeme_living_temperature",
-    ("sensor", "dev1_motion"): "sensor.bottom_reeme_living_motion",
+    ("binary_sensor", "dev1_motion"): "binary_sensor.bottom_reeme_living_motion",
     ("sensor", "dev1_last_motion"): "sensor.bottom_reeme_living_last_motion",
 }
 

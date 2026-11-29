@@ -104,6 +104,19 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
         """現在の状態（最後に送信されたコマンド）を返却する. / Return the current state (last command sent)."""
         return self._last_command
 
+    @property
+    def _full_name(self) -> str:
+        """Return the full remote name: device name + nickname, avoiding duplication."""
+        device_name = (self._remote_info.get("device") or {}).get("name", "")
+        nickname = self._remote_info.get("name", "")
+        if not device_name:
+            return nickname
+        if nickname.startswith(device_name + " "):
+            return nickname
+        if nickname.startswith(device_name):
+            return nickname
+        return f"{device_name} {nickname}"
+
     async def async_send_command(self, command: Iterable[str], **kwargs: Any) -> None:
         """指定されたコマンドをリモコンに送信します。 / Send a command to the remote."""
         if isinstance(command, str):
@@ -152,7 +165,7 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
                 translation_key="power_command_missing",
                 translation_placeholders={
                     "command": "on",
-                    "name": self._remote_info["name"],
+                    "name": self._full_name,
                 },
             )
 
@@ -174,6 +187,6 @@ class NatureRemoRemoteEntity(NatureRemoCoordinatorEntity, RemoteEntity):
                 translation_key="power_command_missing",
                 translation_placeholders={
                     "command": "off",
-                    "name": self._remote_info["name"],
+                    "name": self._full_name,
                 },
             )

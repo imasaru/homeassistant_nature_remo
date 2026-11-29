@@ -238,6 +238,23 @@ async def test_remote_without_a_power_button_explains_which_is_missing(
     assert len(http.posts) == before
 
 
+async def test_remote_without_power_button_uses_full_name_when_already_prefixed(
+    hass: HomeAssistant,
+) -> None:
+    """When nickname already starts with device name, use nickname as-is."""
+    http = NatureHTTP()
+    http.appliances.append(appliance("ir10", "IR", "Living Fan", signals=[{"name": "off", "id": "s-off"}]))
+    await _setup_loaded(hass, http)
+    remote_id = _entity_id(hass, "remote", "nature_remo_remote_ir10")
+    before = len(http.posts)
+
+    err = await _expect_error(hass, http, "remote", "turn_on", {"entity_id": remote_id})
+
+    assert err.translation_key == "power_command_missing"
+    assert err.translation_placeholders == {"command": "on", "name": "Living Fan"}
+    assert len(http.posts) == before
+
+
 @pytest.mark.parametrize(
     ("service", "data"),
     [

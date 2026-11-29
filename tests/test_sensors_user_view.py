@@ -47,15 +47,15 @@ def _device(hass: HomeAssistant, device_id: str, config_entry_id: str) -> dr.Dev
 
 
 @pytest.mark.parametrize(
-    ("events", "unique_id"),
+    ("events", "unique_id", "domain"),
     [
-        ({"te": {"val": 19.5}}, "nature_remo_sensor_dev7_te"),
-        ({"mo": {"created_at": "2026-11-26T12:00:00Z"}}, "dev7_motion"),
+        ({"te": {"val": 19.5}}, "nature_remo_sensor_dev7_te", "sensor"),
+        ({"mo": {"created_at": "2026-11-26T12:00:00Z"}}, "dev7_motion", "binary_sensor"),
     ],
     ids=["temperature-only", "motion-only"],
 )
 async def test_remo_without_appliances_is_its_own_named_device(
-    hass: HomeAssistant, events: dict[str, Any], unique_id: str
+    hass: HomeAssistant, events: dict[str, Any], unique_id: str, domain: str
 ) -> None:
     http = NatureHTTP()
     http.devices.append(_remo("dev7", "Study", events))
@@ -65,7 +65,7 @@ async def test_remo_without_appliances_is_its_own_named_device(
     assert device.name == "Study"
     assert device.manufacturer == "Nature"
     assert device.model == "Remo-mini/dev7"
-    entity_id = _entity_id(hass, "sensor", unique_id)
+    entity_id = _entity_id(hass, domain, unique_id)
     assert hass.states.get(entity_id).attributes["friendly_name"].startswith("Study ")
 
 
