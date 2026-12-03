@@ -61,23 +61,45 @@ def _async_migrate_motion_entity_domain(
 
     The motion binary sensor was always implemented as BinarySensorEntity, but
     the entity registry may have registered it as "sensor" for existing users
-    who set up the integration before the migration date.  We remove those
-    registry entries so the platform will recreate them as binary_sensor on
-    the next setup, preserving unique_id and entity_id.
+    who set up the integration before the migration date.  The old row is
+    replaced by a binary_sensor row with the same unique_id and object_id
+    (sensor.x_motion -> binary_sensor.x_motion), carrying over the user's
+    name, icon, area, labels and enabled/hidden choices.  Only the domain
+    part of the entity_id changes.
     """
     registry = er.async_get(hass)
     for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if (
+        if not (
             reg_entry.domain == "sensor"
             and reg_entry.platform == DOMAIN
             and "motion" in reg_entry.unique_id
             and "last_motion" not in reg_entry.unique_id
         ):
-            _LOGGER.info(
-                "Removing motion sensor %s for binary_sensor migration",
-                reg_entry.entity_id,
-            )
-            registry.async_remove(reg_entry.entity_id)
+            continue
+        old_entity_id = reg_entry.entity_id
+        registry.async_remove(old_entity_id)
+        if registry.async_get_entity_id("binary_sensor", DOMAIN, reg_entry.unique_id):
+            continue
+        new_row = registry.async_get_or_create(
+            "binary_sensor",
+            DOMAIN,
+            reg_entry.unique_id,
+            suggested_object_id=old_entity_id.split(".", 1)[1],
+            config_entry=entry,
+            device_id=reg_entry.device_id,
+            disabled_by=reg_entry.disabled_by,
+            hidden_by=reg_entry.hidden_by,
+        )
+        registry.async_update_entity(
+            new_row.entity_id,
+            name=reg_entry.name,
+            icon=reg_entry.icon,
+            area_id=reg_entry.area_id,
+            labels=set(reg_entry.labels),
+        )
+        _LOGGER.info(
+            "Migrated motion sensor %s to %s", old_entity_id, new_row.entity_id
+        )
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -147,8 +169,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NatureRemoConfigEntry) -
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_options_change))
 
     # Migration: motion entities were previously registered as "sensor" domain.
-    # Re-register them as "binary_sensor" while keeping the same entity_id and
-    # unique_id so the user's automations and dashboards are not broken.
+    # Re-register them as "binary_sensor" keeping the unique_id, object_id and
+    # the user's customizations (only the entity_id's domain part changes).
     _async_migrate_motion_entity_domain(hass, entry)
     token: str = entry.data[CONF_API_KEY]
     try:

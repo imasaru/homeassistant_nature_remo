@@ -136,3 +136,76 @@ async def test_motion_sensor_migration_removes_old_registry_entry(
     # The last-motion sensor (non-motion) must still exist.
     last_motion_row = registry.async_get("sensor.dev1_last_motion")
     assert last_motion_row is not None
+
+
+async def test_motion_sensor_migration_keeps_object_id_and_customizations(
+    hass: HomeAssistant,
+) -> None:
+    """A renamed, area-assigned, hidden motion sensor keeps all of that as a
+    binary_sensor with the same object_id and unique_id."""
+    from homeassistant.helpers import area_registry as ar
+
+    from custom_components.nature_remo import _async_migrate_motion_entity_domain
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="user-789", data={CONF_API_KEY: "tok"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    area = ar.async_get(hass).async_create("Hallway")
+    old = registry.async_get_or_create(
+        "sensor", DOMAIN, "dev1_motion",
+        suggested_object_id="hall_motion", config_entry=entry,
+        hidden_by=er.RegistryEntryHider.USER,
+    )
+    registry.async_update_entity(
+        old.entity_id, name="Hall presence", icon="mdi:walk",
+        area_id=area.id, labels={"security"},
+    )
+    disabled = registry.async_get_or_create(
+        "sensor", DOMAIN, "dev2_motion",
+        suggested_object_id="den_motion", config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+
+    _async_migrate_motion_entity_domain(hass, entry)
+    # Running it twice (e.g. a later reload) must be harmless.
+    _async_migrate_motion_entity_domain(hass, entry)
+
+    assert registry.async_get(old.entity_id) is None
+    assert registry.async_get(disabled.entity_id) is None
+    row = registry.async_get("binary_sensor.hall_motion")
+    assert row is not None
+    assert row.unique_id == "dev1_motion"
+    assert row.config_entry_id == entry.entry_id
+    assert row.name == "Hall presence"
+    assert row.icon == "mdi:walk"
+    assert row.area_id == area.id
+    assert row.labels == {"security"}
+    assert row.hidden_by is er.RegistryEntryHider.USER
+    den = registry.async_get("binary_sensor.den_motion")
+    assert den is not None
+    assert den.disabled_by is er.RegistryEntryDisabler.USER
+    assert [
+        e.entity_id for e in registry.entities.values() if e.unique_id == "dev1_motion"
+    ] == ["binary_sensor.hall_motion"]
+
+
+async def test_migrated_motion_row_is_reused_by_the_platform_on_setup(
+    hass: HomeAssistant,
+) -> None:
+    """After a real setup the old sensor row becomes binary_sensor.<same id>,
+    not a fresh binary_sensor.<default name> next to it."""
+    http = NatureHTTP()
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="user-1", data={CONF_API_KEY: "tok"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor", DOMAIN, "dev1_motion",
+        suggested_object_id="my_old_motion", config_entry=entry,
+    )
+    with install_session(http):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    rows = [e for e in registry.entities.values() if e.unique_id == "dev1_motion"]
+    assert [r.entity_id for r in rows] == ["binary_sensor.my_old_motion"]
+    assert hass.states.get("binary_sensor.my_old_motion") is not None
