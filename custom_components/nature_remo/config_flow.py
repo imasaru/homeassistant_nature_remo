@@ -153,7 +153,12 @@ def _device_identifiers(device: Any) -> set[str]:
 def _find_configured_remo(
     hass: HomeAssistant, identifiers: set[str]
 ) -> tuple[ConfigEntry, str] | None:
-    """Match an existing entry by stored local host, serial, MAC or name."""
+    """Match an existing entry by stored local host, serial, MAC or name.
+
+    The entry unique id is the Nature account id, so a Remo is identified
+    by the local-API IP option (keyed by the HA device registry id) and by
+    serial/MAC/name on the device registry entry.
+    """
     registry = async_get_device_registry(hass)
     for entry in hass.config_entries.async_entries(DOMAIN):
         for key, value in entry.options.items():
