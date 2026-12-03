@@ -53,11 +53,16 @@ ruff check --select E9,F63,F7,F82: OK (all touched files)
 
 ## mutmut Score
 
-**Pending** — test suite is green. Run: `REV=HEAD /root/nr-mm.sh 20261203-batch1 climate coordinator`
+**DONE** — run: `REV=HEAD /root/nr-mm.sh 20261203-batch1 climate coordinator`
 
-Expected baseline for targeted modules:
-- climate: 771/1169 = 66.0%
-- coordinator: 243/328 = 74.1%
+| Module | Killed | Survived | Total | Kill rate | Baseline |
+|---|---:|---:|---:|---:|---:|
+| climate | 784 | 385 | 1169 | 67.1% | 66.0% |
+| coordinator | 248 | 80 | 328 | 75.6% | 74.1% |
+| **Overall** | **1032** | **465** | **1497** | **68.9%** | 74.4% |
+
+Climate improved +1.1pp; coordinator +1.5pp vs full-run baseline.
+Overall 68.9% is below the full-run 74.4% because climate+coordinator are the weakest modules.
 
 ## Killed vs Still-Surviving Mutants (by test)
 
@@ -96,8 +101,8 @@ a temperature changes it, and storing it as the remembered setpoint matches the 
 - Backup branch: `backup/216-20261203T0000`
 - Original baseline commit: `a0b7b2c`
 
-## Result: PASS (tests green, mutmut pending)
+## Result: PASS (tests green, mutmut done)
 
 All 15 new tests pass across the full suite (362 passed, 1 skipped).
 The placeholder test was removed; the "bug" was reviewed and confirmed not a bug.
-The scoped mutmut run is pending.
+The scoped mutmut run completed: 1032 killed / 465 survived / 1497 total (68.9%).
