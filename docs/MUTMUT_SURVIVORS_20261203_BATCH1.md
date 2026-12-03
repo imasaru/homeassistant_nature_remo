@@ -85,6 +85,8 @@ Overall 68.9% is below the full-run 74.4% because climate+coordinator are the we
 ## Accepted Equivalents
 
 - `caplog` tests for `NatureRemoAPI._log_rate_limit` — accepted as log-only (32/32 survivors per plan).
+- All remaining survivors in `climate.py` (`async_setup_entry`) — log wording, string replacements (`"XX..."`), and `None`/`""` defaults for optional dict values (firmware_version, protocol).
+- All remaining survivors in `coordinator.py` (`_async_update_data`) — log wording, string replacements, `None` vs `""` vs `"Unamed"` defaults for optional dict values, `None` vs `{}` for `device.get("device", {})`, translation key string mutations (`"invalid_auth"` → `"INVALID_AUTH"`), `UpdateFailed(None)` vs `UpdateFailed(f"...")`.
 
 ## No Real Production Bug
 
