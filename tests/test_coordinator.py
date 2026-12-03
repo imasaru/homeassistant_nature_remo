@@ -8,10 +8,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from aiohttp import ClientError
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.nature_remo.api import NatureRemoAPI
 from custom_components.nature_remo.coordinator import NatureRemoCoordinator
+from custom_components.nature_remo.const import DOMAIN
 
 DEVICE_LIVING = {
     "id": "dev1",
@@ -153,3 +155,155 @@ def test_parse_smart_meter_units_and_missing_values() -> None:
     assert parsed["buy_power"] == pytest.approx(5.0)
     assert parsed["sold_power"] == 0
     assert parsed["instant_power"] == 0
+
+
+# ---------------------------------------------------------------------------
+# F. Coordinator rate-limit, auth, and sparse payloads
+# ---------------------------------------------------------------------------
+
+
+async def test_coordinator_rate_limit_creates_issue_on_3rd_hit(
+    hass: HomeAssistant,
+) -> None:
+    """A 429 fails the update; a repair issue is created on the 3rd
+    consecutive 429, not the 1st or 2nd.  Mutant _rate_limit_hits = 1
+    would open the issue one hit early."""
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    api.get_devices = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    api.get_appliances = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    # 1st hit: UpdateFailed, no issue
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+    assert coord._rate_limit_hits == 1
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, "rate_limit") is None
+    ), "issue must not exist after 1st hit"
+
+    # 2nd hit: UpdateFailed, no issue yet
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+    assert coord._rate_limit_hits == 2
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, "rate_limit") is None
+    ), "issue must not exist after 2nd hit"
+
+    # 3rd hit: UpdateFailed, issue created
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+    assert coord._rate_limit_hits == 3
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "rate_limit")
+    assert issue is not None, "repair issue must exist after 3rd hit"
+
+
+async def test_coordinator_rate_limit_clears_on_recovery(
+    hass: HomeAssistant,
+) -> None:
+    """After the 3rd 429 creates the issue, a successful poll clears it
+    and resets the counter."""
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    api.get_devices = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    api.get_appliances = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    # 3 consecutive failures to trigger the issue
+    for _ in range(3):
+        with pytest.raises(UpdateFailed):
+            await coord._async_update_data()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "rate_limit") is not None
+
+    # Now succeed
+    api.get_devices = AsyncMock(return_value=[DEVICE_LIVING])
+    api.get_appliances = AsyncMock(return_value=APPLIANCES)
+    data = await coord._async_update_data()
+    assert "ac1" in data
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, "rate_limit") is None
+    ), "issue must be cleared after successful poll"
+    assert coord._rate_limit_hits == 0
+
+
+async def test_coordinator_auth_error_raises_config_entry_auth_failed(
+    hass: HomeAssistant,
+) -> None:
+    """NatureRemoAuthError must raise ConfigEntryAuthFailed (exception type
+    only; no message string assertion)."""
+    from custom_components.nature_remo.api import NatureRemoAuthError
+    from homeassistant.exceptions import ConfigEntryAuthFailed
+
+    api = MagicMock()
+    api.get_devices = AsyncMock(side_effect=NatureRemoAuthError("bad token"))
+    api.get_appliances = AsyncMock(side_effect=NatureRemoAuthError("bad token"))
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coord._async_update_data()
+
+
+async def test_coordinator_motion_created_at_with_trailing_z(
+    hass: HomeAssistant,
+) -> None:
+    """A motion created_at ending in 'Z' must be parsed into last_motion as
+    a timezone-aware datetime.  Mutants that replace 'Z' with 'z' or
+    'XXZXX' would leave a bare Z and break ISO parsing."""
+    device = {
+        "id": "dev_z",
+        "name": "Z-Motion",
+        "firmware_version": "Remo/1.0.0",
+        "newest_events": {
+            "mo": {"created_at": "2026-12-03T00:00:00Z"},
+        },
+    }
+    api = MagicMock()
+    api.get_devices = AsyncMock(return_value=[device])
+    api.get_appliances = AsyncMock(return_value=[])
+    coord = NatureRemoCoordinator(hass, api, 60)
+    data = await coord._async_update_data()
+    assert "dev_z" in coord.motion_sensors
+    last_motion = coord.motion_sensors["dev_z"]["last_motion"]
+    assert last_motion is not None
+    assert last_motion.tzinfo is not None, "last_motion must be timezone-aware"
+
+
+async def test_coordinator_sparse_payload_no_crash(
+    hass: HomeAssistant,
+) -> None:
+    """A payload that omits optional newest_events, signals, or smart_meter
+    must not crash; devices/remotes still appear."""
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    # Device with no newest_events at all
+    device_no_events = {
+        "id": "dev_sparse",
+        "name": "Sparse",
+        "firmware_version": "Remo/1.0.0",
+    }
+    # Appliance with no signals
+    appliance_no_signals = {
+        "id": "ac_sparse",
+        "type": "AC",
+        "nickname": "Sparse AC",
+        "device": {"id": "dev_sparse", "name": "Sparse"},
+    }
+    # Appliance with no smart_meter
+    appliance_no_meter = {
+        "id": "sm_sparse",
+        "type": "EL_SMART_METER",
+        "nickname": "Sparse Meter",
+        "device": {"id": "dev_sparse", "name": "Sparse"},
+    }
+    api = MagicMock()
+    api.get_devices = AsyncMock(return_value=[device_no_events])
+    api.get_appliances = AsyncMock(
+        return_value=[appliance_no_signals, appliance_no_meter]
+    )
+    coord = NatureRemoCoordinator(hass, api, 60)
+    data = await coord._async_update_data()
+    assert "dev_sparse" in coord.devices
+    assert "ac_sparse" in coord.aircons
+    assert "sm_sparse" in coord.smart_meters
