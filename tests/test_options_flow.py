@@ -17,8 +17,6 @@ from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.entity_registry import async_entries_for_config_entry
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -292,15 +290,10 @@ async def test_two_remos_with_the_same_name_each_get_their_own_fields(
     http.appliances = []
     entry = await _setup_loaded(hass, http)
     registry = dr.async_get(hass)
-    # Find devices via entity registry since devices may be cleaned up during migration
-    er_reg = er.async_get(hass)
-    def _find_device(device_id: str):
-        for reg_entry in async_entries_for_config_entry(er_reg, entry.entry_id):
-            if device_id in reg_entry.unique_id:
-                return registry.async_get(reg_entry.device_id)
-        return None
-    first = _find_device("aaaa-111111")
-    second = _find_device("bbbb-222222")
+    first = registry.async_get_device(identifiers={(DOMAIN, "aaaa-111111")})
+    second = registry.async_get_device(identifiers={(DOMAIN, "bbbb-222222")})
+    assert first is not None
+    assert second is not None
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     ip_labels = sorted(label for label in _fields(result) if label.endswith("IP Address"))

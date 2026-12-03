@@ -17,7 +17,6 @@ from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -118,11 +117,9 @@ async def test_remo_without_firmware_shows_a_generic_model(hass: HomeAssistant) 
     entry = await _setup_loaded(hass, http)
 
     registry = dr.async_get(hass)
-    # Find device via entity registry since devices may be cleaned up during migration
-    er_reg = er.async_get(hass)
-    entity = er_reg.async_get("sensor.living_temperature")
-    device = registry.async_get(entity.device_id)
+    device = registry.async_get_device(identifiers={(DOMAIN, "dev1")})
     assert device is not None
+    assert entry.entry_id in device.config_entries
     assert device.model == "Nature Remo"
 
 
