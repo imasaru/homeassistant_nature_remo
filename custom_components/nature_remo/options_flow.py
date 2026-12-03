@@ -204,25 +204,8 @@ class NatureRemoOptionsFlowHandler(config_entries.OptionsFlow):
                 elif label in label_key_map:
                     result[label_key_map[label]] = value
 
-            lang = self.hass.config.language
-            if lang == "ja":
-                title = "再読み込みが必要です"
-                message = "Nature Remoの統合を再読み込みしてください。"
-            else:
-                title = "Reload Required"
-                message = "Please reload the Nature Remo integration to apply changes."
-
-            await self.hass.services.async_call(
-                "persistent_notification",
-                "create",
-                {
-                    "title": title,
-                    "message": message,
-                    "notification_id": "nature_remo_reload_needed",
-                },
-                blocking=True,
-            )
-
+            # The update listener in __init__ reloads the entry, so the new
+            # settings apply at once; no "please reload" notice is needed.
             return self.async_create_entry(title="", data=result)
 
         return self.async_show_form(

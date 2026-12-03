@@ -113,26 +113,26 @@ async def test_options_save_writes_each_field_to_its_stored_key(
     }
 
 
-@pytest.mark.parametrize(
-    "language, title, message",
-    [
-        ("en", "Reload Required", "Please reload the Nature Remo integration to apply changes."),
-        ("ja", "再読み込みが必要です", "Nature Remoの統合を再読み込みしてください。"),
-    ],
-)
-async def test_options_save_tells_the_user_to_reload_in_their_language(
-    hass: HomeAssistant, language: str, title: str, message: str
+@pytest.mark.parametrize("language", ["en", "ja"])
+async def test_options_save_applies_at_once_without_a_reload_notice(
+    hass: HomeAssistant, language: str
 ) -> None:
     entry = await _loaded(hass)
     hass.config.language = language
+    before = entry.runtime_data
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    labels = EN if language == "en" else JA
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {labels["interval"]: 90}
+    )
+    await hass.async_block_till_done()
 
-    note = _notification(hass)
-    assert note is not None
-    assert note["title"] == title
-    assert note["message"] == message
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data is not before, "options save must reload the entry"
+    assert entry.options["update_interval"] == 90
+    assert _notification(hass) is None
 
 
 async def test_options_form_defaults_show_the_stored_settings(
