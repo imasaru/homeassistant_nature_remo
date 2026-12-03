@@ -69,7 +69,7 @@ async def test_remo_without_appliances_is_its_own_named_device(
     [
         ("nature_remo_sensor_dev1_te", "°C", "temperature", "measurement", "22.5"),
         ("nature_remo_sensor_dev1_hu", "%", "humidity", "measurement", "40"),
-        ("nature_remo_sensor_dev1_il", None, "illuminance", "measurement", "12"),
+        ("nature_remo_sensor_dev1_il", None, None, "measurement", "12"),
         ("nature_remo_sensor_sm1_buy_power", "kWh", "energy", "total_increasing", "0"),
         ("nature_remo_sensor_sm1_sold_power", "kWh", "energy", "total_increasing", "2"),
         ("nature_remo_sensor_sm1_current_power", "W", "power", "measurement", "300"),

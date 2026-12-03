@@ -34,7 +34,6 @@ SENSOR_TYPES: dict[str, dict[str, Any]] = {
         "name": "Illuminance",
         "translation_key": "illuminance",
         "unit": None,  # 単位は指定しない
-        "device_class": "illuminance",
         "state_class": "measurement",
     },
     "buy_power": {
@@ -156,7 +155,8 @@ class NatureRemoSensor(NatureRemoCoordinatorEntity, SensorEntity):
         self._device = device
         self._appliance_id = appliance_id
         self._attr_native_unit_of_measurement = description["unit"]
-        self._attr_device_class = description["device_class"]
+        if "device_class" in description:
+            self._attr_device_class = description["device_class"]
         self._attr_state_class = description["state_class"]
         self._key = key
 

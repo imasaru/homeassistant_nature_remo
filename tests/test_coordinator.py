@@ -368,3 +368,138 @@ async def test_coordinator_appliance_hub_without_id_gets_empty_hub_id(
         "device_id": "",
         "firmware_version": "x",
     }
+
+
+# ---------------------------------------------------------------------------
+# G. Rate-limit retry_after from X-Rate-Limit-Reset header
+# ---------------------------------------------------------------------------
+
+
+async def test_coordinator_rate_limit_uses_reset_header(
+    hass: HomeAssistant, freezer
+) -> None:
+    """When the 429 response includes X-Rate-Limit-Reset, the coordinator
+    adjusts update_interval to wait until that time (capped at 15 min)."""
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    reset_future = datetime(2027, 1, 1, 0, 0, 0, tzinfo=UTC)
+    api.get_devices = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    api.get_appliances = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+
+    assert coord.update_interval is not None
+    # ~1 year away, should be capped at 900s
+    assert coord.update_interval.total_seconds() == pytest.approx(900, abs=1)
+
+
+async def test_coordinator_rate_limit_5_min_reset(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A reset ~10 min in the future produces ~600 s interval (not capped)."""
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    # Freeze at a known point, then set reset 10 min ahead
+    freezer.move_to(datetime(2026, 12, 3, 6, 0, 0, tzinfo=UTC))
+    reset_future = datetime(2026, 12, 3, 6, 10, 0, tzinfo=UTC)
+    api.get_devices = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    api.get_appliances = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+
+    assert coord.update_interval is not None
+    # Exactly 10 min = 600 s, should NOT be capped (cap is 15 min = 900s)
+    assert coord.update_interval.total_seconds() == pytest.approx(600, abs=1)
+
+
+async def test_coordinator_rate_limit_resets_to_default_on_success(
+    hass: HomeAssistant, freezer
+) -> None:
+    """After a 429 adjusts the interval, a successful poll restores 60 s."""
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    # Freeze at a known point, then set reset 10 min ahead
+    freezer.move_to(datetime(2026, 12, 3, 6, 0, 0, tzinfo=UTC))
+    reset_future = datetime(2026, 12, 3, 6, 10, 0, tzinfo=UTC)
+    api.get_devices = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    api.get_appliances = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=reset_future)
+    )
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+    assert coord.update_interval is not None
+    assert coord.update_interval.total_seconds() == pytest.approx(600, abs=1)
+
+    # Now succeed
+    api.get_devices = AsyncMock(return_value=[DEVICE_LIVING])
+    api.get_appliances = AsyncMock(return_value=APPLIANCES)
+    await coord._async_update_data()
+    assert coord.update_interval is not None
+    assert coord.update_interval.total_seconds() == 60
+
+
+async def test_coordinator_rate_limit_15_min_cap(hass: HomeAssistant) -> None:
+    """When the reset header is far in the future (> 15 min), cap at 15 min."""
+    from datetime import UTC, datetime, timedelta
+
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    far_future = datetime.now(UTC) + timedelta(hours=2)
+    api.get_devices = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=far_future)
+    )
+    api.get_appliances = AsyncMock(
+        side_effect=NatureRemoRateLimitError("rate", reset_time=far_future)
+    )
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+
+    assert coord.update_interval is not None
+    assert coord.update_interval.total_seconds() == pytest.approx(900, abs=1)
+
+
+async def test_coordinator_rate_limit_no_header_uses_default(
+    hass: HomeAssistant,
+) -> None:
+    """When the 429 response has no X-Rate-Limit-Reset, the default 60 s
+    interval is kept (backward-compatible)."""
+    from custom_components.nature_remo.api import NatureRemoRateLimitError
+
+    api = MagicMock()
+    api.get_devices = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    api.get_appliances = AsyncMock(side_effect=NatureRemoRateLimitError("rate"))
+    coord = NatureRemoCoordinator(hass, api, 60)
+
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
+
+    assert coord.update_interval is not None
+    assert coord.update_interval.total_seconds() == 60

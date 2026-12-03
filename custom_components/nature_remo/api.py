@@ -57,11 +57,22 @@ class NatureRemoAPI:
             reset_time,
         )
 
-    def _raise_for_status(self, status: int, context: str) -> None:
+    def _raise_for_status(
+        self, status: int, context: str, headers: dict[str, str]
+    ) -> None:
         """Raise a typed error for a non-success Nature Remo HTTP status."""
         if status == 429:
             _LOGGER.warning("API制限に達しました! 429 Too Many Requests.")
-            raise NatureRemoRateLimitError(f"HTTP 429 during {context}")
+            reset_ts: datetime | None = None
+            raw = headers.get("X-Rate-Limit-Reset")
+            if raw is not None:
+                try:
+                    reset_ts = datetime.fromtimestamp(int(raw))
+                except (TypeError, ValueError):
+                    pass
+            raise NatureRemoRateLimitError(
+                f"HTTP 429 during {context}", reset_time=reset_ts
+            )
         if status in (401, 403):
             raise NatureRemoAuthError(f"HTTP {status} during {context}")
         if status != 200:
@@ -81,7 +92,7 @@ class NatureRemoAPI:
                 session.get(url, headers=headers) as response,
             ):
                 self._log_rate_limit(response)
-                self._raise_for_status(response.status, path)
+                self._raise_for_status(response.status, path, dict(response.headers))
                 return await response.json()
         except (NatureRemoAuthError, NatureRemoConnectionError):
             raise
@@ -120,7 +131,7 @@ class NatureRemoAPI:
                 if response.status != 200:
                     error_text = await response.text()
                     _LOGGER.error("エアコンの操作に失敗しました: %s", error_text)
-                    self._raise_for_status(response.status, "aircon_settings")
+                    self._raise_for_status(response.status, "aircon_settings", dict(response.headers))
                 response_json = await response.json()
                 _LOGGER.info("エアコンの操作に成功しました: %s", response_json)
                 return response_json
@@ -151,7 +162,7 @@ class NatureRemoAPI:
                     _LOGGER.error(
                         "Nature Remo API Error: %s - %s", response.status, error_text
                     )
-                    self._raise_for_status(response.status, "light")
+                    self._raise_for_status(response.status, "light", dict(response.headers))
                 response_json = await response.json()
                 _LOGGER.info("照明の操作に成功しました： %s", response_json)
                 return response_json
@@ -235,7 +246,7 @@ class NatureRemoAPI:
                     if response.status != 200:
                         body = await response.text()
                         _LOGGER.error("Failed to send signal %s: %s", signal_id, body)
-                        self._raise_for_status(response.status, f"signals/{signal_id}")
+                        self._raise_for_status(response.status, f"signals/{signal_id}", dict(response.headers))
         except (NatureRemoAuthError, NatureRemoConnectionError):
             raise
         except (aiohttp.ClientError, TimeoutError) as err:
@@ -251,7 +262,15 @@ class NatureRemoConnectionError(Exception):
 
 
 class NatureRemoRateLimitError(NatureRemoConnectionError):
-    """The Nature Remo cloud rejected the request with HTTP 429."""
+    """The Nature Remo cloud rejected the request with HTTP 429.
+
+    ``reset_time`` is the UTC datetime from the ``X-Rate-Limit-Reset``
+    header (may be ``None`` when the header is absent).
+    """
+
+    def __init__(self, message: str, *, reset_time: datetime | None = None) -> None:
+        super().__init__(message)
+        self.reset_time = reset_time
 
 
 async def async_get_user(session: aiohttp.ClientSession, token: str) -> dict[str, Any]:

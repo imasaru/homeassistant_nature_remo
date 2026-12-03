@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from aiohttp import ClientError
@@ -165,6 +165,7 @@ class NatureRemoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         }
 
             self._clear_rate_limit_issue()
+            self.update_interval = timedelta(seconds=60)
             return {ac["id"]: ac for ac in appliances}
         except NatureRemoAuthError as err:
             raise ConfigEntryAuthFailed(
@@ -172,6 +173,17 @@ class NatureRemoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ) from err
         except NatureRemoRateLimitError as err:
             self._note_rate_limit()
+            if err.reset_time is not None:
+                wait = max(
+                    (err.reset_time - datetime.now(UTC)).total_seconds(), 0
+                )
+                cap = 15 * 60  # max 15 min
+                self.update_interval = timedelta(seconds=min(wait, cap))
+                _LOGGER.info(
+                    "Rate-limited: retry after %.0fs (cap %ds)",
+                    self.update_interval.total_seconds(),
+                    cap,
+                )
             raise UpdateFailed(f"クラウドのレート制限: {err}") from err
         except (NatureRemoConnectionError, ClientError) as err:
             raise UpdateFailed(f"通信エラー: {err}") from err  # ネットワーク系のエラー
