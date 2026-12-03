@@ -35,9 +35,9 @@ def _remo(device_id: str, name: str, events: dict[str, Any]) -> dict[str, Any]:
 
 def _device(hass: HomeAssistant, device_id: str, config_entry_id: str) -> dr.DeviceEntry:
     """Look the Remo up by its Nature device ID, the way HA identifies it."""
-    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, device_id), config_entry_id)
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, device_id)})
     assert device is not None, f"no device registered for {device_id}"
-    assert device.config_entry_id == config_entry_id
+    assert config_entry_id in device.config_entries
     return device
 
 

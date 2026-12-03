@@ -117,9 +117,9 @@ async def test_remo_without_firmware_shows_a_generic_model(hass: HomeAssistant) 
     entry = await _setup_loaded(hass, http)
 
     registry = dr.async_get(hass)
-    device = registry.async_get_device_by_identifier((DOMAIN, "dev1"), entry.entry_id)
+    device = registry.async_get_device(identifiers={(DOMAIN, "dev1")})
     assert device is not None
-    assert device.config_entry_id == entry.entry_id
+    assert entry.entry_id in device.config_entries
     assert device.model == "Nature Remo"
 
 

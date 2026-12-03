@@ -290,8 +290,8 @@ async def test_two_remos_with_the_same_name_each_get_their_own_fields(
     http.appliances = []
     entry = await _setup_loaded(hass, http)
     registry = dr.async_get(hass)
-    first = registry.async_get_device_by_identifier((DOMAIN, "aaaa-111111"), entry.entry_id)
-    second = registry.async_get_device_by_identifier((DOMAIN, "bbbb-222222"), entry.entry_id)
+    first = registry.async_get_device(identifiers={(DOMAIN, "aaaa-111111")})
+    second = registry.async_get_device(identifiers={(DOMAIN, "bbbb-222222")})
     assert first is not None
     assert second is not None
 
