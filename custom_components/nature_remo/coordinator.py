@@ -95,12 +95,12 @@ class NatureRemoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 appliance_type = appliance.get("type")
                 appliance_id = appliance.get("id")
                 nickname = appliance.get("nickname", "Unnamed")
+                # The cloud can omit the hub block or send it as null.
+                hub = appliance.get("device") or {}
                 device_info = {
-                    "name": appliance.get("device", {}).get("name", "No Name"),
-                    "device_id": appliance.get("device", {}).get("id", ""),
-                    "firmware_version": appliance.get("device", {}).get(
-                        "firmware_version", ""
-                    ),
+                    "name": hub.get("name", "No Name"),
+                    "device_id": hub.get("id", ""),
+                    "firmware_version": hub.get("firmware_version", ""),
                 }
                 appliance_info = {
                     "name": nickname,
