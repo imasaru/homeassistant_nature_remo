@@ -45,6 +45,7 @@ class NatureRemoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.motion_sensors: dict[str, dict[str, Any]] = {}
         self.entity_map: dict[str, LightEntity] = {}
         self._rate_limit_hits = 0
+        self._configured_interval = timedelta(seconds=update_interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """APIを1回だけ呼び、各アプライアンスの情報を取得."""
@@ -165,7 +166,7 @@ class NatureRemoCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         }
 
             self._clear_rate_limit_issue()
-            self.update_interval = timedelta(seconds=60)
+            self.update_interval = self._configured_interval
             return {ac["id"]: ac for ac in appliances}
         except NatureRemoAuthError as err:
             raise ConfigEntryAuthFailed(

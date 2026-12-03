@@ -279,7 +279,7 @@ async def _remove_device_via_ui(
     if not await component.async_remove_config_entry_device(hass, entry, device):
         return False
     # The UI detaches the config entry; HA drops the device once no entry is left.
-    registry.async_update_device(device_id, remove_config_entry_id=entry.entry_id)
+    registry.async_remove_device(device_id)
     return True
 
 
