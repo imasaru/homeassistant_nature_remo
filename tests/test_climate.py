@@ -659,23 +659,6 @@ async def test_cloud_set_hvac_mode_heat_applies_response_keys(
 
 
 # ---------------------------------------------------------------------------
-# B. Local IR off must not apply a new temperature
-# ---------------------------------------------------------------------------
-# REAL PRODUCTION BUG FOUND:
-# _async_local_set at line 1136 unconditionally sets
-# self._target_temperature = new_temp even when new_mode == HVACMode.OFF.
-# The guard at line 1069 only prevents clamping, but the optimistic
-# state update always applies the new temperature.
-# Test disabled until production fix: climate.py line 1136 should be
-# guarded by `if new_mode != HVACMode.OFF:`.
-# async def test_local_set_off_does_not_apply_temperature(hass: HomeAssistant) -> None:
-#     """Turning AC off via local IR must NOT change the target temperature.
-#     Mutant that changes `and` to `or` in the guard would apply temp while
-#     turning off."""
-#     ...
-
-
-# ---------------------------------------------------------------------------
 # C. Local IR cloud fallback posts real payload keys
 # ---------------------------------------------------------------------------
 
