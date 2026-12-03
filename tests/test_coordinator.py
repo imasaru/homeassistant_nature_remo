@@ -307,3 +307,64 @@ async def test_coordinator_sparse_payload_no_crash(
     assert "dev_sparse" in coord.devices
     assert "ac_sparse" in coord.aircons
     assert "sm_sparse" in coord.smart_meters
+
+
+async def test_coordinator_appliance_without_device_info_still_loads(
+    hass: HomeAssistant,
+) -> None:
+    """Remos can show up in the cloud without their hub details.  An appliance
+    whose ``device`` key is missing, or sent as null, keeps working with a
+    placeholder hub name, and the other appliances load as usual."""
+    no_key = _appliance("ac_nokey", "AC", "No key AC")
+    del no_key["device"]
+    null_device = _appliance("ac_null", "AC", "Null device AC", device=None)
+    healthy = _appliance("ac_ok", "AC", "Healthy AC")
+    coord = NatureRemoCoordinator(
+        hass, _mock_api([DEVICE_LIVING], [no_key, null_device, healthy]), 60
+    )
+
+    data = await coord._async_update_data()
+
+    assert set(data) == {"ac_nokey", "ac_null", "ac_ok"}
+    assert set(coord.aircons) == {"ac_nokey", "ac_null", "ac_ok"}
+    for appliance_id in ("ac_nokey", "ac_null"):
+        assert coord.aircons[appliance_id]["device"]["name"] == "No Name"
+        assert coord.aircons[appliance_id]["device"]["device_id"] == ""
+    assert coord.aircons["ac_ok"]["device"]["name"] == "Living"
+
+
+async def test_coordinator_motion_time_is_read_as_utc(hass: HomeAssistant) -> None:
+    """A ``Z`` timestamp from the cloud becomes the same instant, in UTC."""
+    from datetime import UTC, datetime
+
+    device = {
+        "id": "dev_utc",
+        "name": "Utc",
+        "firmware_version": "Remo/1.0.0",
+        "newest_events": {"mo": {"created_at": "2026-12-03T11:32:33Z"}},
+    }
+    coord = NatureRemoCoordinator(hass, _mock_api([device], []), 60)
+
+    await coord._async_update_data()
+
+    assert coord.motion_sensors["dev_utc"]["last_motion"] == datetime(
+        2026, 12, 3, 11, 32, 33, tzinfo=UTC
+    )
+
+
+async def test_coordinator_appliance_hub_without_id_gets_empty_hub_id(
+    hass: HomeAssistant,
+) -> None:
+    """A hub block with a name but no id loads, linked to no hub (empty id)."""
+    appliance = _appliance(
+        "ac_noid", "AC", "No hub id", device={"name": "Hub", "firmware_version": "x"}
+    )
+    coord = NatureRemoCoordinator(hass, _mock_api([], [appliance]), 60)
+
+    await coord._async_update_data()
+
+    assert coord.aircons["ac_noid"]["device"] == {
+        "name": "Hub",
+        "device_id": "",
+        "firmware_version": "x",
+    }
