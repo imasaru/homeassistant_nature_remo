@@ -532,7 +532,7 @@ async def test_local_set_temperature_can_include_hvac_mode(hass: HomeAssistant) 
     assert state.attributes.get("temperature") == 22
     assert state.attributes.get("last_command_path") == "local"
     # A temperature+mode send must not drop the current swing setting.
-    assert state.attributes.get("swing_mode") == "still"
+    assert state.attributes.get("swing_mode") == "off"
 
 
 async def test_local_turn_on_from_off_sets_power_on_bit(hass: HomeAssistant) -> None:
@@ -664,14 +664,14 @@ async def test_local_fan_and_swing_are_sent_and_preserved(hass: HomeAssistant) -
         await hass.services.async_call(
             "climate",
             "set_swing_mode",
-            {"entity_id": climate_id, "swing_mode": "swing"},
+            {"entity_id": climate_id, "swing_mode": "vertical"},
             blocking=True,
         )
         await hass.async_block_till_done()
     state = hass.states.get(climate_id)
     assert state is not None
     assert state.attributes.get("fan_mode") == "2"
-    assert state.attributes.get("swing_mode") == "swing"
+    assert state.attributes.get("swing_mode") == "vertical"
     assert state.attributes.get("last_command_path") == "local"
     assert state.attributes.get("last_local_error") is None
     first = _last_local_signal(http)
@@ -688,7 +688,7 @@ async def test_local_fan_and_swing_are_sent_and_preserved(hass: HomeAssistant) -
     assert state is not None
     assert state.attributes.get("temperature") == 22
     assert state.attributes.get("fan_mode") == "2"
-    assert state.attributes.get("swing_mode") == "swing"
+    assert state.attributes.get("swing_mode") == "vertical"
     second = _last_local_signal(http)
     assert second.fan == first.fan
     assert second.swing == first.swing
@@ -1118,7 +1118,7 @@ async def test_local_fallback_fan_and_swing_never_post_none(
         await hass.services.async_call(
             "climate",
             "set_swing_mode",
-            {"entity_id": climate_id, "swing_mode": "swing"},
+            {"entity_id": climate_id, "swing_mode": "vertical"},
             blocking=True,
         )
         await hass.async_block_till_done()
@@ -1132,7 +1132,7 @@ async def test_local_fallback_fan_and_swing_never_post_none(
     state = hass.states.get(climate_id)
     assert state is not None
     assert state.attributes.get("fan_mode") == "2"
-    assert state.attributes.get("swing_mode") == "swing"
+    assert state.attributes.get("swing_mode") == "vertical"
     assert state.attributes.get("last_command_path") == "cloud"
 
 
@@ -1334,7 +1334,7 @@ async def test_cloud_set_temperature_only_preserves_operation_mode(
 async def test_physical_remote_swing_frames_map_off_and_swing(
     hass: HomeAssistant,
 ) -> None:
-    """off -> still; horizontal/vertical/both -> swing on the climate entity."""
+    """the four Fujitsu swing values are shown natively on the climate entity."""
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
@@ -1370,16 +1370,16 @@ async def test_physical_remote_swing_frames_map_off_and_swing(
     first = hass.states.get(climate_id)
     assert first is not None
     assert first.state == "cool"
-    assert first.attributes.get("swing_mode") == "still"
+    assert first.attributes.get("swing_mode") == "off"
     # last_command_path is always on the entity; baseline is not a press.
     assert first.attributes.get("last_command_path") != "remote_ir"
 
     # Distinct swing frames for each Fujitsu swing value.
     frames = (
-        ("off", _cool_frame("off", 23.0), "still"),
-        ("horizontal", _cool_frame("horizontal", 22.0), "swing"),
-        ("vertical", _cool_frame("vertical", 21.0), "swing"),
-        ("both", _cool_frame("both", 20.0), "swing"),
+        ("off", _cool_frame("off", 23.0), "off"),
+        ("horizontal", _cool_frame("horizontal", 22.0), "horizontal"),
+        ("vertical", _cool_frame("vertical", 21.0), "vertical"),
+        ("both", _cool_frame("both", 20.0), "both"),
     )
     with install_session(http):
         for step, (name, frame, expected) in enumerate(frames, start=2):
@@ -1401,14 +1401,19 @@ async def test_physical_remote_swing_frames_map_off_and_swing(
 async def test_local_swing_still_and_swing_encode_off_and_vertical(
     hass: HomeAssistant,
 ) -> None:
-    """still -> Fujitsu off; swing -> Fujitsu vertical (moving vane), never auto/None."""
+    """The four native swing modes encode to the same Fujitsu swing, never auto/None."""
     http = NatureHTTP()
     entry = await _setup_loaded(hass, http)
     await _enable_local_fujitsu(hass, entry, http)
     climate_id = _entity_id(hass, "climate", "nature_remo_climate_ac1")
     http.local_post_status = 200
 
-    for swing_mode, expected_fujitsu in (("still", "off"), ("swing", "vertical")):
+    for swing_mode, expected_fujitsu in (
+        ("off", "off"),
+        ("vertical", "vertical"),
+        ("horizontal", "horizontal"),
+        ("both", "both"),
+    ):
         http.posts.clear()
         with install_session(http):
             await hass.services.async_call(

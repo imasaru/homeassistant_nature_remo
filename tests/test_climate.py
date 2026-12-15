@@ -346,10 +346,15 @@ async def test_local_turn_on_and_off(hass: HomeAssistant) -> None:
     assert entity.hvac_mode is HVACMode.OFF
 
 
-async def test_local_set_rejects_fan_only(hass: HomeAssistant) -> None:
+async def test_local_set_fan_only_is_sent_as_fan_frame(hass: HomeAssistant) -> None:
     entity = _make_climate(hass, local=True)
+    entity._hvac_mode = HVACMode.COOL
+    entity._button = ""
     await entity._async_local_set(hvac_mode=HVACMode.FAN_ONLY)
-    entity.local_api.send_signal.assert_not_awaited()  # type: ignore[union-attr]
+    entity.local_api.send_signal.assert_awaited_once()  # type: ignore[union-attr]
+    frame = fujitsu._frames_from_timings(entity.local_api.send_signal.await_args.args[0]["data"])[0][2:]  # type: ignore[union-attr]
+    assert frame[7] == 0xC0
+    assert entity.hvac_mode is HVACMode.FAN_ONLY
 
 
 def test_apply_remote_ir_state(hass: HomeAssistant) -> None:
@@ -390,8 +395,11 @@ def test_fan_and_swing_protocol_helpers(hass: HomeAssistant) -> None:
     assert entity._swing_to_protocol(None) == "off"
     assert entity._swing_to_protocol("swing") == "vertical"
     assert entity._swing_to_protocol("still") == "off"
-    assert entity._swing_from_protocol("off") == "still"
-    assert entity._swing_from_protocol("vertical") == "swing"
+    # local swing names are the protocol names; legacy cloud names are mapped on input
+    assert entity._swing_from_protocol("off") == "off"
+    assert entity._swing_from_protocol("vertical") == "vertical"
+    assert entity._cloud_swing_name("off") == "still"
+    assert entity._cloud_swing_name("vertical") == "swing"
     # numeric default names when cloud has no range
     entity._aircon_range_modes = {}
     names, levels = entity._fan_levels()
@@ -404,8 +412,8 @@ def test_fan_and_swing_protocol_helpers(hass: HomeAssistant) -> None:
     names, levels = entity._fan_levels()
     assert names == ["quiet", "low", "medium", "mid", "high", "powerful"]
     assert len(names) == 6
-    assert entity._swing_from_protocol("off") == "foo"
-    assert entity._swing_from_protocol("vertical") == "foo"
+    assert entity._cloud_swing_name("off") == "foo"
+    assert entity._cloud_swing_name("vertical") == "foo"
 
 
 def test_oshirase_reads_runtime_store(hass: HomeAssistant) -> None:
@@ -541,7 +549,7 @@ async def test_restore_local_state(hass: HomeAssistant) -> None:
     assert entity.hvac_mode is HVACMode.HEAT
     assert entity.target_temperature == 21.0
     assert entity.fan_mode == "2"
-    assert entity.swing_mode == "still"
+    assert entity.swing_mode == "off"  # legacy "still" is shown as the new "off"
     assert entity._has_local_state is True
     last_off = SimpleNamespace(state=HVACMode.OFF, attributes={})
     entity.async_get_last_state = AsyncMock(return_value=last_off)  # type: ignore[method-assign]

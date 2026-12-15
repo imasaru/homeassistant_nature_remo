@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import timedelta
@@ -7,7 +8,12 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components.climate import ClimateEntity
-from homeassistant.components.climate.const import ClimateEntityFeature, HVACMode
+from homeassistant.components.climate.const import (
+    PRESET_ECO,
+    PRESET_NONE,
+    ClimateEntityFeature,
+    HVACMode,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant
@@ -67,13 +73,21 @@ def _remo_mode(hvac_mode: HVACMode | None) -> str | None:
     return MODE_MAP.get(hvac_mode)
 
 
-# [local-api] modes the AR-RFF2J encoder can express (fan_only is not encodable)
-LOCAL_HVAC_MODES = [HVACMode.OFF, HVACMode.COOL, HVACMode.HEAT, HVACMode.DRY, HVACMode.AUTO]
+# [local-api] modes the AR-RFF2J encoder can express
+LOCAL_HVAC_MODES = [
+    HVACMode.OFF,
+    HVACMode.COOL,
+    HVACMode.HEAT,
+    HVACMode.DRY,
+    HVACMode.AUTO,
+    HVACMode.FAN_ONLY,
+]
 HVAC_TO_FUJITSU = {
     HVACMode.COOL: fujitsu.MODE_COOL,
     HVACMode.HEAT: fujitsu.MODE_HEAT,
     HVACMode.DRY: fujitsu.MODE_DRY,
     HVACMode.AUTO: fujitsu.MODE_AUTO,
+    HVACMode.FAN_ONLY: fujitsu.MODE_FAN,
 }
 FUJITSU_TO_HVAC = {v: k for k, v in HVAC_TO_FUJITSU.items()}
 # fan levels (lowest -> highest) by number of non-auto fan names
@@ -84,7 +98,12 @@ FAN_LEVELS = {
     4: ["low", "med_low", "medium", "high"],
 }
 DEFAULT_LOCAL_FAN_NAMES = ["1", "2", "3", "4", "auto"]
-DEFAULT_LOCAL_SWING_NAMES = ["still", "swing"]
+DEFAULT_LOCAL_SWING_NAMES = ["still", "swing"]  # Nature cloud names (cloud fallback only)
+# Local (AR-RFF2J) swing, preset and hyper surface, same names as the west room Xiao
+LOCAL_SWING_NAMES = ["off", "vertical", "horizontal", "both"]
+LOCAL_PRESET_MODES = [PRESET_NONE, PRESET_ECO]
+FAN_MODE_HYPER = "hyper"  # one-shot high power toggle; never stored as the fan state
+HYPER_GAP_SECONDS = 0.5  # pause between the power-on frame and the high power toggle
 # ignore cloud AC settings for this long after a local send
 LOCAL_CLOUD_HOLD_SECONDS = 60
 
@@ -325,7 +344,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             # climate entity cannot show ("fan_only" / "mild_dry"); cleared by any
             # normal climate command
             self._last_extra: str | None = None
-            self._extra_mode: str | None = None
+            self._mild_dry = False  # eco preset: dry with the 控えめ除湿 footer bit
 
         except Exception as e:
             _LOGGER.error(f"Error initializing NatureRemoClimate: {e}")
@@ -340,6 +359,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
                 ClimateEntityFeature.TARGET_TEMPERATURE
                 | ClimateEntityFeature.FAN_MODE
                 | ClimateEntityFeature.SWING_MODE
+                | ClimateEntityFeature.PRESET_MODE
                 | ClimateEntityFeature.TURN_ON
                 | ClimateEntityFeature.TURN_OFF
             )
@@ -439,7 +459,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     def fan_modes(self) -> list[str] | None:
         """設定可能な風量のリスト. / List of available fan modes."""
         if self.is_local:
-            return self._local_fan_names()
+            return [*self._local_fan_names(), FAN_MODE_HYPER]
         remo_mode = _remo_mode(self._hvac_mode)
         result = self._aircon_range_modes.get(remo_mode or "", {}).get("vol", [])
         return list(result) if result else []
@@ -448,7 +468,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     def swing_modes(self) -> list[str] | None:
         """設定可能な風向きのリスト. / List of available swing modes."""
         if self.is_local:
-            return self._local_swing_names()
+            return list(LOCAL_SWING_NAMES)
         remo_mode = _remo_mode(self._hvac_mode)
         result = self._aircon_range_modes.get(remo_mode or "", {}).get("dir", [])
         return list(result) if result else []
@@ -466,7 +486,26 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     @property
     def swing_mode(self) -> str | None:
         """現在の風向きを返す. / Return the current swing mode."""
+        if self.is_local:
+            # protocol names; old still/swing/auto values map to off/vertical/off.
+            # Swing does not exist in dry, so it always reads off there.
+            if self.hvac_mode == HVACMode.DRY:
+                return "off"
+            return self._swing_to_protocol(self._swing_mode)
         return self._swing_mode
+
+    @property
+    def preset_modes(self) -> list[str] | None:
+        """eco (= mild dry, dry mode only) for locally controlled Fujitsu units."""
+        return list(LOCAL_PRESET_MODES) if self.is_local else None
+
+    @property
+    def preset_mode(self) -> str | None:
+        if not self.is_local:
+            return None
+        if self.hvac_mode == HVACMode.DRY and self._mild_dry:
+            return PRESET_ECO
+        return PRESET_NONE
 
     def _get_external_sensor_value(self, sensor_type: str) -> float | None:
         """
@@ -844,6 +883,9 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """風量を変更. / Change the fan mode."""
         if self.is_local:
+            if fan_mode == FAN_MODE_HYPER:
+                await self._async_local_hyper()
+                return
             await self._async_local_set(fan_mode=fan_mode)
             return
         operation_mode = _remo_mode(self._hvac_mode)
@@ -867,6 +909,8 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
     async def async_set_swing_mode(self, swing_mode: str) -> None:
         """風向きを変更. / Change the swing mode."""
         if self.is_local:
+            if self.hvac_mode == HVACMode.DRY:
+                raise ServiceValidationError("Louvre direction can't be changed in dry mode.")
             await self._async_local_set(swing_mode=swing_mode)
             return
         operation_mode = _remo_mode(self._hvac_mode)
@@ -924,7 +968,6 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             "last_remote_ir": self._last_remote_ir,
             "oshirase": self.oshirase,
             **({"last_extra": self._last_extra} if self._last_extra else {}),
-            **({"extra_mode": self._extra_mode} if self._extra_mode else {}),
         }
 
     def _cloud_names(self, key: str) -> list[str]:
@@ -986,7 +1029,13 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         # "swing" (incl. Nature's "auto" direction) is sent as swing off.
         return "vertical" if "swing" in name else "off"
 
-    def _swing_from_protocol(self, swing: str) -> str:
+    @staticmethod
+    def _swing_from_protocol(swing: str) -> str:
+        """Local swing names are the protocol names (off/vertical/horizontal/both)."""
+        return swing if swing in fujitsu.SWING_BYTES else "off"
+
+    def _cloud_swing_name(self, swing: str) -> str:
+        """Closest Nature cloud direction name (cloud fallback only: still/swing)."""
         names = self._local_swing_names()
         if swing == "off":
             for cand in ("still", "off"):
@@ -1042,9 +1091,22 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             self._fan_mode = attrs["fan_mode"]
         if attrs.get("swing_mode"):
             self._swing_mode = attrs["swing_mode"]
+        self._mild_dry = mode == HVACMode.DRY and attrs.get("preset_mode") == PRESET_ECO
         self._last_command_path = attrs.get("last_command_path")
         self._has_local_state = True
         _LOGGER.debug("[%s] restored local state %s %s", self._attr_name, mode, attrs.get("temperature"))
+
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        """eco = mild dry (控えめ除湿). Only meaningful in dry; none = normal dry."""
+        if not self.is_local:
+            raise ServiceValidationError("Presets need local IR control for this air conditioner.")
+        if preset_mode not in LOCAL_PRESET_MODES:
+            raise ServiceValidationError(f"Unknown preset: {preset_mode}")
+        if self.hvac_mode != HVACMode.DRY:
+            if preset_mode == PRESET_ECO:
+                raise ServiceValidationError("Eco (mild dry) only works in dry mode: switch to dry first.")
+            return
+        await self._async_local_set(mild_dry=preset_mode == PRESET_ECO)
 
     async def async_turn_on(self) -> None:
         if not self.is_local:
@@ -1063,6 +1125,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         temperature: float | None = None,
         fan_mode: str | None = None,
         swing_mode: str | None = None,
+        mild_dry: bool | None = None,
     ) -> None:
         """Compute the full desired state, send it as one AR-RFF2J frame via the
         Remo local API, fall back to the cloud on failure."""
@@ -1072,13 +1135,28 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             _LOGGER.warning("[%s] mode %s cannot be sent locally", self._attr_name, new_mode)
             return
         new_temp = self._target_temperature
+        if new_mode == HVACMode.FAN_ONLY and temperature is not None:
+            # fan only has no target temperature (the Xiao ignores it too)
+            if hvac_mode is None and fan_mode is None and swing_mode is None and mild_dry is None:
+                return
+            temperature = None
         if temperature is not None:
             new_temp = round(float(temperature) * 2) / 2
         if new_temp is not None and new_mode != HVACMode.OFF:
             low = fujitsu.COOL_MIN if new_mode == HVACMode.COOL else fujitsu.TEMP_MIN
             new_temp = min(max(float(new_temp), low), fujitsu.TEMP_MAX)
         new_fan = fan_mode if fan_mode is not None else self._fan_mode
-        new_swing = swing_mode if swing_mode is not None else self._swing_mode
+        new_swing = self._swing_to_protocol(
+            swing_mode if swing_mode is not None else self._swing_mode
+        )
+        if new_mode == HVACMode.DRY:
+            new_swing = "off"  # no louvre control in dry
+        if new_mode != HVACMode.DRY:
+            new_mild = False
+        elif mild_dry is not None:
+            new_mild = mild_dry
+        else:
+            new_mild = self._mild_dry if self.hvac_mode == HVACMode.DRY else False
 
         if new_mode == HVACMode.OFF:
             if was_off and hvac_mode is None:
@@ -1097,8 +1175,9 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
                 mode=proto_mode,
                 temperature=new_temp,
                 fan=self._fan_to_protocol(new_fan),
-                swing=self._swing_to_protocol(new_swing),
+                swing=new_swing,
                 power_on=was_off,  # power-on bit only when turning on from off
+                mild_dry=new_mild,
                 oshirase=self.oshirase,
             )
             cloud_payload = {"operation_mode": MODE_MAP[new_mode], "button": ""}
@@ -1107,13 +1186,12 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             if fan_mode is not None:
                 cloud_payload["air_volume"] = new_fan
             if swing_mode is not None:
-                cloud_payload["air_direction"] = new_swing
+                cloud_payload["air_direction"] = self._cloud_swing_name(new_swing)
 
         signal = fujitsu.build_signal(state)
         local_api = self.local_api
         if local_api is None:
             return
-        self._extra_mode = None  # a normal command replaces any extra mode
         try:
             await local_api.send_signal(signal)
             self._last_command_path = "local"
@@ -1145,6 +1223,50 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         self._target_temperature = new_temp
         self._fan_mode = new_fan
         self._swing_mode = new_swing
+        self._mild_dry = new_mild
+        self._has_local_state = True
+        self.async_write_ha_state()
+
+    async def _async_send_frame(self, payload: list[int], what: str) -> None:
+        """Send one raw AR-RFF2J frame over the local API (no cloud fallback)."""
+        if self.local_api is None:
+            raise HomeAssistantError("Local IR control is not available for this air conditioner.")
+        try:
+            await self.local_api.send_signal(fujitsu.to_remo_signal(payload))
+        except NatureRemoLocalError as err:
+            self._last_local_error = str(err)
+            raise HomeAssistantError(f"Could not send {what} to the Remo: {err}") from err
+        _LOGGER.info(
+            "[%s] sent %s locally via %s: %s",
+            self._attr_name,
+            what,
+            self.local_api.host,
+            " ".join(f"{b:02X}" for b in payload),
+        )
+        self._last_command_path = "local"
+        self._last_local_error = None
+        self._last_local_send = time.monotonic()
+
+    async def _async_local_hyper(self) -> None:
+        """Fan mode "hyper": the one-shot high power toggle (as the west room Xiao).
+
+        The toggle is never stored as the fan mode: afterwards the fan reads as
+        the highest level, like the Xiao. When the AC is off a power-on frame in
+        the last mode is sent first.
+        """
+        if self.local_api is None:
+            raise HomeAssistantError("Local IR control is not available for this air conditioner.")
+        if self.hvac_mode == HVACMode.OFF:
+            mode = self._hvac_mode if self._hvac_mode in HVAC_TO_FUJITSU else HVACMode.COOL
+            await self._async_local_set(hvac_mode=mode)
+            if self._last_command_path != "local":
+                raise HomeAssistantError("Could not reach the Remo locally, so high power was not sent.")
+            await asyncio.sleep(HYPER_GAP_SECONDS)
+        await self._async_send_frame(list(fujitsu.HYPER_FRAME), "high power (hyper)")
+        names, _levels = self._fan_levels()
+        if names:
+            self._fan_mode = names[-1]
+        self._last_extra = ir_extras.EXTRA_HIGH_POWER
         self._has_local_state = True
         self.async_write_ha_state()
 
@@ -1157,12 +1279,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         if not self.is_local or self.local_api is None:
             raise HomeAssistantError("Extra commands need local IR control for this air conditioner.")
         was_off = self.hvac_mode == HVACMode.OFF
-        if was_off:
-            mode = None
-        elif self._extra_mode == "fan_only":
-            mode = fujitsu.MODE_FAN
-        else:
-            mode = HVAC_TO_FUJITSU.get(self._hvac_mode) if self._hvac_mode else None
+        mode = None if was_off or not self._hvac_mode else HVAC_TO_FUJITSU.get(self._hvac_mode)
         try:
             payload = ir_extras.build_extra(
                 key,
@@ -1175,31 +1292,20 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             )
         except ir_extras.ExtraNotAvailable as err:
             raise ServiceValidationError(str(err)) from err
-        try:
-            await self.local_api.send_signal(fujitsu.to_remo_signal(payload))
-        except NatureRemoLocalError as err:
-            self._last_local_error = str(err)
-            raise HomeAssistantError(f"Could not send {key} to the Remo: {err}") from err
-        _LOGGER.info(
-            "[%s] sent extra %s locally via %s: %s",
-            self._attr_name,
-            key,
-            self.local_api.host,
-            " ".join(f"{b:02X}" for b in payload),
-        )
-        self._last_command_path = "local"
-        self._last_local_error = None
-        self._last_local_send = time.monotonic()
+        await self._async_send_frame(payload, f"extra {key}")
         self._last_extra = key
         if key == ir_extras.EXTRA_FAN_ONLY:
-            self._extra_mode = "fan_only"
+            self._hvac_mode = HVACMode.FAN_ONLY
             self._button = ""
+            self._mild_dry = False
         elif key == ir_extras.EXTRA_MILD_DRY:
-            self._extra_mode = "mild_dry"
             self._button = ""
             self._hvac_mode = HVACMode.DRY
-        elif key in (ir_extras.EXTRA_SWING_HORIZONTAL, ir_extras.EXTRA_SWING_BOTH):
-            self._swing_mode = self._swing_from_protocol("vertical")
+            self._mild_dry = True
+        elif key == ir_extras.EXTRA_SWING_HORIZONTAL:
+            self._swing_mode = "horizontal"
+        elif key == ir_extras.EXTRA_SWING_BOTH:
+            self._swing_mode = "both"
         self._has_local_state = True
         self.async_write_ha_state()
 
@@ -1216,6 +1322,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             self._hvac_mode = FUJITSU_TO_HVAC.get(state.mode, self._hvac_mode)
             if state.temperature is not None:
                 self._target_temperature = state.temperature
+            self._mild_dry = state.mode == fujitsu.MODE_DRY and state.mild_dry
             if state.mode != fujitsu.MODE_DRY:
                 self._fan_mode = self._fan_from_protocol(state.fan)
                 self._swing_mode = self._swing_from_protocol(state.swing)

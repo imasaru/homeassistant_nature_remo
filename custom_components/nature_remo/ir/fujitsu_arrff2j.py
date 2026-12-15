@@ -211,7 +211,7 @@ def decode_payload(payload: list[int]) -> FujitsuState | None:
         return None
     if checksum(payload) != payload[15]:
         return None
-    mode_by_byte = {v: k for k, v in MODE_BYTES.items()}
+    mode_by_byte = {v: k for k, v in ENCODE_MODE_BYTES.items()}
     mode = mode_by_byte.get(payload[7])
     if mode is None:
         return None

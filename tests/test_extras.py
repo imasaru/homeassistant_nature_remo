@@ -105,10 +105,10 @@ def test_high_power_refused_when_off_and_unknown_key() -> None:
         _b("nope")
 
 
-def test_decoder_still_ignores_fan_only_frames() -> None:
-    """Receiving a fan-only frame must not change the climate state (unchanged behaviour)."""
-    p = _b(ex.EXTRA_FAN_ONLY)
-    assert f.decode_payload(p) is None
+def test_decoder_understands_fan_only_frames() -> None:
+    """A fan-only frame from the physical remote is decoded (the Xiao does the same)."""
+    st = f.decode_payload(_b(ex.EXTRA_FAN_ONLY, swing="vertical"))
+    assert st is not None and st.mode == f.MODE_FAN and st.swing == "vertical"
 
 
 def _sent(entity: Any) -> dict[str, Any]:
@@ -134,21 +134,22 @@ async def test_climate_send_extra_fan_only_then_normal_command_clears(hass: Home
     )
     assert _sent(entity) == f.to_remo_signal(want)
     attrs = entity.extra_state_attributes
-    assert attrs["last_extra"] == "fan_only" and attrs["extra_mode"] == "fan_only"
-    assert entity.hvac_mode is HVACMode.HEAT  # climate entity does not model fan only
+    assert attrs["last_extra"] == "fan_only"
+    assert entity.hvac_mode is HVACMode.FAN_ONLY  # natively shown now
     # swing while in fan-only keeps the fan-only mode byte
     await entity.async_send_extra(ex.EXTRA_SWING_BOTH)
     frame = f._frames_from_timings(_sent(entity)["data"])[0][2:]
     assert frame[7] == 0xC0 and frame[8] & 0x0C == 0x0C and f.checksum(frame) == frame[15]
-    # a normal climate command replaces the extra mode
-    await entity.async_set_temperature(temperature=24.0)
-    assert "extra_mode" not in entity.extra_state_attributes
+    assert entity.swing_mode == "both"
+    # a normal climate command can leave fan only
+    await entity.async_set_hvac_mode(HVACMode.COOL)
+    assert entity.hvac_mode is HVACMode.COOL
 
 
 async def test_climate_send_extra_mild_dry_sets_dry(hass: HomeAssistant) -> None:
     entity = _local(hass)
     await entity.async_send_extra(ex.EXTRA_MILD_DRY)
-    assert entity.hvac_mode is HVACMode.DRY and entity.extra_state_attributes["extra_mode"] == "mild_dry"
+    assert entity.hvac_mode is HVACMode.DRY and entity.preset_mode == "eco"
     st = f.decode_remo_signal(_sent(entity))
     assert st is not None and st.mode == "dry" and st.mild_dry and st.power_on  # entering dry
 
@@ -171,7 +172,7 @@ async def test_climate_send_extra_when_off_turns_on_with_power_flag(hass: HomeAs
     await entity.async_send_extra(ex.EXTRA_FAN_ONLY)
     payload = f.encode_state(f.FujitsuState(mode=f.MODE_FAN, temperature=23.0, fan=entity._fan_to_protocol("2"), power_on=True))
     assert _sent(entity) == f.to_remo_signal(payload)
-    assert entity.hvac_mode is HVACMode.HEAT  # shown as the last mode, extra_mode says fan_only
+    assert entity.hvac_mode is HVACMode.FAN_ONLY
 
 
 async def test_climate_send_extra_errors(hass: HomeAssistant) -> None:
@@ -182,7 +183,7 @@ async def test_climate_send_extra_errors(hass: HomeAssistant) -> None:
     entity.local_api.send_signal = AsyncMock(side_effect=NatureRemoLocalError("timeout"))
     with pytest.raises(HomeAssistantError):
         await entity.async_send_extra(ex.EXTRA_FAN_ONLY)
-    assert entity._last_local_error and "extra_mode" not in entity.extra_state_attributes
+    assert entity._last_local_error
 
 
 async def test_existing_local_attributes_unchanged(hass: HomeAssistant) -> None:
