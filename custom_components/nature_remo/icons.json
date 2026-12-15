@@ -4,6 +4,23 @@
       "oshirase": {
         "default": "mdi:bell-ring-outline"
       }
+    },
+    "button": {
+      "high_power": {
+        "default": "mdi:fan-speed-3"
+      },
+      "fan_only": {
+        "default": "mdi:fan"
+      },
+      "mild_dry": {
+        "default": "mdi:water-percent"
+      },
+      "swing_horizontal": {
+        "default": "mdi:arrow-left-right"
+      },
+      "swing_both": {
+        "default": "mdi:arrow-all"
+      }
     }
   }
 }

@@ -124,6 +124,23 @@
       "motion": {
         "name": "人感"
       }
+    },
+    "button": {
+      "high_power": {
+        "name": "ハイパワー"
+      },
+      "fan_only": {
+        "name": "送風"
+      },
+      "mild_dry": {
+        "name": "控えめ除湿"
+      },
+      "swing_horizontal": {
+        "name": "左右スイング"
+      },
+      "swing_both": {
+        "name": "上下左右スイング"
+      }
     }
   },
   "options": {

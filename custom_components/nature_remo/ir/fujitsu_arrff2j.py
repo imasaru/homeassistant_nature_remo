@@ -43,8 +43,10 @@ MODE_COOL = "cool"
 MODE_HEAT = "heat"
 MODE_DRY = "dry"
 MODE_OFF = "off"
+MODE_FAN = "fan"  # fan only (送風): encode only, the decoder still ignores it
 
 MODE_BYTES = {MODE_AUTO: 0x00, MODE_HEAT: 0x20, MODE_COOL: 0x80, MODE_DRY: 0xA0}
+ENCODE_MODE_BYTES = {**MODE_BYTES, MODE_FAN: 0xC0}
 FAN_BYTES = {"auto": 0x00, "high": 0x10, "medium": 0x60, "med_low": 0xC0, "low": 0x80}
 SWING_BYTES = {"off": 0x00, "horizontal": 0x04, "vertical": 0x08, "both": 0x0C}
 
@@ -126,7 +128,7 @@ def encode_state(state: FujitsuState) -> list[int]:
     """Return the AEHA payload bytes for a state (OFF -> 5-byte off frame)."""
     if state.mode == MODE_OFF:
         return list(OFF_FRAME)
-    if state.mode not in MODE_BYTES:
+    if state.mode not in ENCODE_MODE_BYTES:
         raise ValueError(f"unsupported mode {state.mode}")
     msg = list(HEADER_BYTES)
     if state.mode == MODE_DRY:
@@ -142,7 +144,7 @@ def encode_state(state: FujitsuState) -> list[int]:
         footer = FOOTER_BASE
     if state.oshirase:
         footer |= FOOTER_OSHIRASE
-    msg.append(MODE_BYTES[state.mode])
+    msg.append(ENCODE_MODE_BYTES[state.mode])
     msg.append(fan_swing)
     msg += [0, 0, 0, 0, FIXED13, footer]
     msg.append(checksum(msg))  # checksum covers byte 14, so computed after the footer

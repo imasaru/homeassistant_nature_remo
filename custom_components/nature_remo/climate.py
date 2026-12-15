@@ -39,6 +39,7 @@ from .entity import (
     async_setup_dynamic_entities,
     entity_name_without_device_prefix,
 )
+from .ir import extras as ir_extras
 from .ir import fujitsu_arrff2j as fujitsu
 from .local_api import NatureRemoLocalAPI, NatureRemoLocalError
 
@@ -320,6 +321,11 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             self._last_remote_ir: str | None = None
             self._cloud_settings_seen: str | None = None
             self._has_local_state = False
+            # extra commands (button platform): last one sent, and a mode the
+            # climate entity cannot show ("fan_only" / "mild_dry"); cleared by any
+            # normal climate command
+            self._last_extra: str | None = None
+            self._extra_mode: str | None = None
 
         except Exception as e:
             _LOGGER.error(f"Error initializing NatureRemoClimate: {e}")
@@ -917,6 +923,8 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
             "last_local_error": self._last_local_error,
             "last_remote_ir": self._last_remote_ir,
             "oshirase": self.oshirase,
+            **({"last_extra": self._last_extra} if self._last_extra else {}),
+            **({"extra_mode": self._extra_mode} if self._extra_mode else {}),
         }
 
     def _cloud_names(self, key: str) -> list[str]:
@@ -1105,6 +1113,7 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         local_api = self.local_api
         if local_api is None:
             return
+        self._extra_mode = None  # a normal command replaces any extra mode
         try:
             await local_api.send_signal(signal)
             self._last_command_path = "local"
@@ -1136,6 +1145,61 @@ class NatureRemoClimate(NatureRemoBaseEntity, ClimateEntity, RestoreEntity):
         self._target_temperature = new_temp
         self._fan_mode = new_fan
         self._swing_mode = new_swing
+        self._has_local_state = True
+        self.async_write_ha_state()
+
+    async def async_send_extra(self, key: str) -> None:
+        """Send an extra AR-RFF2J command (see ir/extras.py) over the local API.
+
+        Built from the entity's current mode, temperature, fan and swing. Local
+        only: there is no cloud equivalent, so a failed send raises.
+        """
+        if not self.is_local or self.local_api is None:
+            raise HomeAssistantError("Extra commands need local IR control for this air conditioner.")
+        was_off = self.hvac_mode == HVACMode.OFF
+        if was_off:
+            mode = None
+        elif self._extra_mode == "fan_only":
+            mode = fujitsu.MODE_FAN
+        else:
+            mode = HVAC_TO_FUJITSU.get(self._hvac_mode) if self._hvac_mode else None
+        try:
+            payload = ir_extras.build_extra(
+                key,
+                mode=mode,
+                was_off=was_off,
+                temperature=self._target_temperature,
+                fan=self._fan_to_protocol(self._fan_mode),
+                swing=self._swing_to_protocol(self._swing_mode),
+                oshirase=self.oshirase,
+            )
+        except ir_extras.ExtraNotAvailable as err:
+            raise ServiceValidationError(str(err)) from err
+        try:
+            await self.local_api.send_signal(fujitsu.to_remo_signal(payload))
+        except NatureRemoLocalError as err:
+            self._last_local_error = str(err)
+            raise HomeAssistantError(f"Could not send {key} to the Remo: {err}") from err
+        _LOGGER.info(
+            "[%s] sent extra %s locally via %s: %s",
+            self._attr_name,
+            key,
+            self.local_api.host,
+            " ".join(f"{b:02X}" for b in payload),
+        )
+        self._last_command_path = "local"
+        self._last_local_error = None
+        self._last_local_send = time.monotonic()
+        self._last_extra = key
+        if key == ir_extras.EXTRA_FAN_ONLY:
+            self._extra_mode = "fan_only"
+            self._button = ""
+        elif key == ir_extras.EXTRA_MILD_DRY:
+            self._extra_mode = "mild_dry"
+            self._button = ""
+            self._hvac_mode = HVACMode.DRY
+        elif key in (ir_extras.EXTRA_SWING_HORIZONTAL, ir_extras.EXTRA_SWING_BOTH):
+            self._swing_mode = self._swing_from_protocol("vertical")
         self._has_local_state = True
         self.async_write_ha_state()
 

@@ -124,6 +124,23 @@
       "motion": {
         "name": "Motion"
       }
+    },
+    "button": {
+      "high_power": {
+        "name": "High power"
+      },
+      "fan_only": {
+        "name": "Fan only"
+      },
+      "mild_dry": {
+        "name": "Mild dry"
+      },
+      "swing_horizontal": {
+        "name": "Swing horizontal"
+      },
+      "swing_both": {
+        "name": "Swing both ways"
+      }
     }
   },
   "options": {

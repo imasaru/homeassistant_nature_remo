@@ -33,7 +33,7 @@ from .coordinator import NatureRemoCoordinator
 from .local_api import NatureRemoLocalAPI
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = ["binary_sensor", "climate", "light", "sensor", "remote", "switch"]
+PLATFORMS = ["binary_sensor", "button", "climate", "light", "sensor", "remote", "switch"]
 
 
 @dataclass
